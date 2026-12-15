@@ -4,60 +4,192 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.SoundPool;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+import android.util.SparseIntArray;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Random;
 
 /**
- * Efeitos sonoros sintetizados na hora (nenhum arquivo de áudio no APK).
+ * Efeitos sonoros sintetizados na hora (nenhum arquivo de áudio no APK) ou MP3 do usuário.
  * Na primeira execução gera uns WAVs minúsculos no cache e carrega no SoundPool,
  * que é o jeito de tocar som curto com menor atraso no Android.
  */
 final class Sfx {
     static final int TAP = 0, KEY = 1, OPEN = 2, CLOSE = 3, BREACH = 4, GRANT = 5, DENY = 6, MENU = 7;
-    private static final int COUNT = 8;
+    static final int COUNT = 8;
+    static final String[] NAMES = {
+            "TOQUE", "TECLA", "ABRIR (lista/gaveta)", "FECHAR", "BREACH", "ACESSO LIBERADO", "ACESSO NEGADO", "MENU"};
+    /** Limite pro arquivo do usuário: o player de efeitos do Android engasga com áudio longo. */
+    static final long MAX_BYTES = 1_500_000;
     private static final int SR = 22050;
     private static final int VERSION = 1; // mude se alterar a síntese, pra regerar o cache
 
+    interface Done { void done(boolean ok, String msg); }
+
+    private final Context app;
+    private final SharedPreferences prefs;
     private final SoundPool pool;
     private final int[] ids = new int[COUNT];
+    private final boolean[] isCustom = new boolean[COUNT];
+    private final SparseIntArray idToSlot = new SparseIntArray();
     private final AudioManager audio;
     private final Random rnd = new Random();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final File synthDir, customDir;
+    private Done pendingDone;
+    private int pendingSlot = -1;
     boolean enabled = true;
-    float volume = 0.7f;
+    float volume;
 
-    Sfx(Context c) {
+    Sfx(Context c, SharedPreferences prefs) {
+        app = c.getApplicationContext();
+        this.prefs = prefs;
+        volume = prefs.getFloat("sfx_vol", 0.7f);
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         AudioAttributes aa = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
         pool = new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(aa).build();
-        final File dir = new File(c.getCacheDir(), "sfx_v" + VERSION);
+        pool.setOnLoadCompleteListener((sp, sampleId, status) -> {
+            final int slot;
+            synchronized (idToSlot) { slot = idToSlot.get(sampleId, -1); }
+            if (slot < 0) return;
+            if (slot == pendingSlot && pendingDone != null) {
+                final Done d = pendingDone;
+                pendingDone = null;
+                pendingSlot = -1;
+                if (status == 0) {
+                    ui.post(() -> d.done(true, "Som carregado"));
+                } else {
+                    reset(slot); // formato que o Android não decodifica: volta pro sintetizado
+                    ui.post(() -> d.done(false, "O Android não conseguiu tocar esse arquivo. Tente um MP3 curto."));
+                }
+            }
+        });
+        synthDir = new File(app.getCacheDir(), "sfx_v" + VERSION);
+        customDir = new File(app.getFilesDir(), "sfx_custom");
         new Thread(() -> {
             //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            for (int i = 0; i < COUNT; i++) {
-                File f = new File(dir, i + ".wav");
-                try {
-                    if (!f.exists()) writeWav(f, synth(i));
-                    ids[i] = pool.load(f.getPath(), 1);
-                } catch (Exception ignored) {}
-            }
+            synthDir.mkdirs();
+            for (int i = 0; i < COUNT; i++) loadSlot(i);
         }, "breach-sfx").start();
+    }
+
+    private File customFile(int slot) { return new File(customDir, "slot" + slot + ".audio"); }
+
+    /** Carrega o slot: arquivo do usuário se existir, senão o sintetizado. Chamar fora da UI thread. */
+    private void loadSlot(int i) {
+        try {
+            File custom = customFile(i);
+            File f;
+            isCustom[i] = custom.exists();
+            if (isCustom[i]) {
+                f = custom;
+            } else {
+                f = new File(synthDir, i + ".wav");
+                if (!f.exists()) writeWav(f, synth(i));
+            }
+            int old = ids[i];
+            int id = pool.load(f.getPath(), 1);
+            synchronized (idToSlot) { idToSlot.put(id, i); }
+            ids[i] = id;
+            if (old != 0) pool.unload(old);
+        } catch (Exception ignored) {}
+    }
+
+    String customName(int slot) {
+        return customFile(slot).exists() ? prefs.getString("sfx_name_" + slot, "arquivo") : null;
+    }
+
+    /** Copia o MP3 escolhido pra pasta do app (assim não depende de permissão depois). */
+    void setCustom(final int slot, final Uri uri, final Done done) {
+        new Thread(() -> {
+            String name = "audio";
+            long size = -1;
+            try (Cursor cur = app.getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                if (cur != null && cur.moveToFirst()) {
+                    name = cur.getString(0);
+                    if (!cur.isNull(1)) size = cur.getLong(1);
+                }
+            } catch (Exception ignored) {}
+            if (size > MAX_BYTES) {
+                ui.post(() -> done.done(false, "Arquivo grande demais (máx ~1,5 MB). Corte o som pra poucos segundos."));
+                return;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            customDir.mkdirs();
+            File out = customFile(slot);
+            long total = 0;
+            try (InputStream in = app.getContentResolver().openInputStream(uri);
+                 FileOutputStream os = new FileOutputStream(out)) {
+                if (in == null) throw new Exception("sem dados");
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_BYTES) break;
+                    os.write(buf, 0, n);
+                }
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                ui.post(() -> done.done(false, "Não deu pra ler o arquivo"));
+                return;
+            }
+            if (total > MAX_BYTES) {
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                ui.post(() -> done.done(false, "Arquivo grande demais (máx ~1,5 MB). Corte o som pra poucos segundos."));
+                return;
+            }
+            prefs.edit().putString("sfx_name_" + slot, name).apply();
+            pendingSlot = slot;
+            pendingDone = done;
+            loadSlot(slot);
+        }, "breach-sfx-copy").start();
+    }
+
+    void reset(final int slot) {
+        //noinspection ResultOfMethodCallIgnored
+        customFile(slot).delete();
+        prefs.edit().remove("sfx_name_" + slot).apply();
+        new Thread(() -> loadSlot(slot), "breach-sfx-reset").start();
+    }
+
+    void setVolume(float v) {
+        volume = v;
+        prefs.edit().putFloat("sfx_vol", v).apply();
     }
 
     void play(int s) {
         if (!enabled || volume <= 0f) return;
         // Celular no silencioso/vibrar = launcher calado. Educação de netrunner.
         if (audio != null && audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+        playNow(s, true);
+    }
+
+    /** Toca ignorando silencioso/desligado (botão de teste do SYS.AUDIO). */
+    void test(int s) { playNow(s, false); }
+
+    private void playNow(int s, boolean vary) {
         int id = ids[s];
         if (id == 0) return;
-        float rate = s == KEY || s == TAP ? 0.94f + rnd.nextFloat() * 0.12f : 1f;
-        pool.play(id, volume, volume, 1, 0, rate);
+        boolean synthSlot = !isCustom[s];
+        float rate = vary && synthSlot && (s == KEY || s == TAP) ? 0.94f + rnd.nextFloat() * 0.12f : 1f;
+        float v = Math.max(volume, vary ? 0f : 0.5f);
+        pool.play(id, v, v, 1, 0, rate);
     }
 
     void release() { pool.release(); }

@@ -52,11 +52,11 @@ final class HudView extends View {
         small.setLetterSpacing(0.12f);
         smallR = paint(Fx.MONO_B, 11 * sp, Fx.PRI);
         smallR.setTextAlign(Paint.Align.RIGHT);
-        clock = paint(Fx.MONO_B, 72 * sp, Fx.PRI);
+        clock = paint(Fx.MONO_B, 58 * sp, Fx.PRI);
         clock.setLetterSpacing(-0.04f);
-        ghost = paint(Fx.MONO_B, 72 * sp, Fx.SEC);
+        ghost = paint(Fx.MONO_B, 58 * sp, Fx.SEC);
         ghost.setLetterSpacing(-0.04f);
-        secs = paint(Fx.MONO_B, 20 * sp, Fx.SEC);
+        secs = paint(Fx.MONO_B, 18 * sp, Fx.SEC);
         dateP = paint(Fx.MONO_B, 14 * sp, Fx.PRI);
         dateP.setLetterSpacing(0.08f);
         dim = paint(Fx.MONO, 11 * sp, Fx.SEC_DIM);
@@ -75,10 +75,10 @@ final class HudView extends View {
 
         yTop = 14 * d;
         yLine = yTop + 9 * d;
-        yClock = yLine + 26 * d + capH;
-        yDate = yClock + 28 * d;
-        yStats = yDate + 20 * d;
-        totalH = yStats + 14 * d;
+        yClock = yLine + 20 * d + capH;
+        yDate = yClock + 22 * d;
+        yStats = yDate + 17 * d;
+        totalH = yStats + 6 * d;
 
         setClickable(true);
         setHapticFeedbackEnabled(true);
@@ -152,7 +152,7 @@ final class HudView extends View {
         final int w = getWidth();
 
         // ── linha de cima: nome + bateria segmentada
-        c.drawText("BREACH//OS", 0, yTop, small);
+        c.drawText("SYS.CLOCK", 0, yTop, small);
         String bt = battery < 0 ? "PWR --" : (charging ? "CHG " : "PWR ") + battery + "%";
         c.drawText(bt, w, yTop, smallR);
         int segColor = charging ? Fx.SEC : (battery >= 0 && battery <= 20 ? Fx.ALERT : Fx.PRI);

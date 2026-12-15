@@ -7,18 +7,17 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   (ou manualmente em Actions → Build APK → Run workflow). O APK sai em *Artifacts* → `BreachOS-apk`.
 - **Android Studio:** File → Open → pasta `BreachOS` → Build → Build APK(s).
 
-## Usar
+## Usar (v1.1)
 1. Instale o APK e aperte Home → escolha **BREACH//OS** → "Sempre".
-   (Ou: Configurações → Apps → Apps padrão → App de início.)
-2. Deslize ↑ ou toque em **[ JACK IN ]** pra lista de apps. Busca ignora acento; Enter abre o primeiro resultado.
-3. Segure um app → fixar nos **QUICKHACKS** (até 8), info, desinstalar.
-4. Toque no relógio → alarmes. **Segure o relógio** → SYS.CONFIG (ícones neon, animação, teclado, scanlines).
-5. Deslize ↓ na tela inicial → notificações.
-6. **Segure [ JACK IN ]** (ou SYS.CONFIG → Cores) → SYS.COLOR: rodinha de matiz/saturação, barra de brilho,
-   campo hex e temas prontos (SAMURAI, ARASAKA, NETWATCH, MILITECH, KIROSHI, PHOSPHOR). Edita primária,
-   secundária, alerta e fundo.
-7. Efeitos sonoros são sintetizados pelo próprio app (nenhum arquivo de áudio). Ficam mudos com o
-   celular no silencioso/vibrar; dá pra desligar no SYS.CONFIG. O volume segue o volume do sistema.
+2. **Gavetas** (coluna da direita): QUICKHACKS, COMMS, MEDIA, NETRUN, ARCADE e NAV. Os apps são separados
+   automaticamente; segure um app → "Mover para gaveta…" pra corrigir. **ACCESS ALL** (ou deslizar ↑) abre a lista completa.
+3. Segure um app → fixar nos QUICKHACKS (até 12), mover de gaveta, info, desinstalar.
+4. **CFG** (ou segurar o relógio) → SYS.MENU: efeitos/animações, cores, sons e launcher padrão.
+5. **SYS.COLOR**: rodinha, brilho, hex e temas prontos. Atalho: segurar ACCESS ALL.
+6. **SYS.AUDIO**: volume e troca de cada um dos 8 efeitos por um MP3 seu (curto, até ~1,5 MB), com teste e
+   botão pra voltar ao som original. Os sons ficam mudos com o celular no silencioso.
+7. Toque no relógio → alarmes. Deslize ↓ → notificações. Toque no terminal → lista completa.
+8. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
 
 ## Observação
 O APK do Actions é assinado com uma chave de debug gerada na hora, que muda a cada build.

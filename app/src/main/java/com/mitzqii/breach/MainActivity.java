@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -12,8 +13,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
@@ -35,6 +38,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -43,9 +47,14 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.AnimationSet;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LayoutAnimationController;
+import android.view.animation.TranslateAnimation;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.view.animation.DecelerateInterpolator;
+import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -58,6 +67,7 @@ import android.widget.Toast;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -65,44 +75,69 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
 
-    private static final int MAX_FAVS = 8;
+    private static final int MAX_FAVS = 12;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int REQ_SOUND = 700;
 
-    // Configurações (segure o relógio pra abrir)
-    private static final String[] PREF_KEYS = {"neon", "breach", "kbd", "scan", "sfx"};
-    private static final boolean[] PREF_DEFAULTS = {true, true, false, true, true};
+    // Configurações (botão CFG ou segurar o relógio)
+    private static final String[] PREF_KEYS = {"anim", "neon", "breach", "kbd", "scan", "sfx"};
+    private static final boolean[] PREF_DEFAULTS = {true, true, true, false, true, true};
     private static final String[] PREF_LABELS = {
-            "Ícones neon (tingidos de amarelo)",
+            "Animações da tela inicial",
+            "Ícones neon (tingidos)",
             "Animação de breach ao abrir app",
-            "Abrir teclado ao entrar na lista",
+            "Abrir teclado na lista completa",
             "Scanlines + vinheta",
             "Efeitos sonoros",
     };
 
+    // ── Gavetas
+    static final int G_QUICK = 0, G_COMMS = 1, G_MEDIA = 2, G_NETRUN = 3, G_ARCADE = 4, G_NAV = 5;
+    private static final String[] G_CODE = {"QH", "CM", "MD", "NR", "AR", "NV"};
+    private static final String[] G_NAME = {"QUICKHACKS", "COMMS", "MEDIA", "NETRUN", "ARCADE", "NAV"};
+    private static final String[] G_SUB = {
+            "QUICK DAEMONS // FIXADOS", "ENCRYPTED COMMS CHANNEL", "SURVEILLANCE // MEDIA FEED",
+            "NETRUNNER TOOLKIT", "BRAINDANCE ARCADE", "GLOBAL POSITIONING"};
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private LauncherApps launcherApps;
+    private Sfx sfx;
 
     private final List<AppEntry> allApps = new ArrayList<>();
     private final Map<String, AppEntry> byKey = new HashMap<>();
 
+    private FrameLayout root;
     private HudView hud;
-    private LinearLayout favContainer;
-    private TextView favEmpty;
-    private final TextView[] bufferCells = new TextView[6];
+    private Widgets.MonitorView monitor;
+    private Widgets.TerminalView terminal;
+    private LinearLayout split, column;
+    private final Widgets.DeckButton[] deck = new Widgets.DeckButton[6];
+
+    // gaveta (painel que abre ao lado dos botões)
+    private FrameLayout gScrim;
+    private LinearLayout gPanel;
+    private TextView gTitle, gSub, gFoot, gEmpty;
+    private View gSweep;
+    private ListView gList;
+    private AppAdapter gAdapter;
+    private int openGroup = -1;
+
+    // lista completa
     private LinearLayout drawer;
     private TextView drawerTitle, drawerCount;
     private EditText search;
     private ListView list;
     private AppAdapter adapter;
+
     private FrameLayout breachOverlay;
     private TextView breachText;
     private ScanlineView scanlines;
     private GestureDetector gestures;
-    private Sfx sfx;
+    private AudioEditor audioEditor;
 
-    private boolean drawerOpen, breaching, launchedSomething, batteryRegistered;
+    private boolean drawerOpen, breaching, launchedSomething, batteryRegistered, resumed;
     private int iconPx;
 
     // ───────────────────────── ciclo de vida
@@ -111,9 +146,9 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("breach", MODE_PRIVATE);
         launcherApps = (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
-        iconPx = dp(28);
+        iconPx = dp(26);
         Fx.apply(Fx.read(prefs));
-        sfx = new Sfx(this);
+        sfx = new Sfx(this, prefs);
 
         Window w = getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Fx.BG));
@@ -124,9 +159,25 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Fx.BG);
+
+        Widgets.RingsView rings = new Widgets.RingsView(this);
+        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(dp(340), dp(340), Gravity.BOTTOM | Gravity.END);
+        rl.setMargins(0, 0, -dp(110), -dp(70));
+        root.addView(rings, rl);
+
         root.addView(buildHome(), new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        Widgets.SideRuler ruler = new Widgets.SideRuler(this);
+        FrameLayout.LayoutParams sr = new FrameLayout.LayoutParams(dp(11), MATCH, Gravity.START);
+        sr.setMargins(dp(3), dp(150), 0, dp(90));
+        root.addView(ruler, sr);
+
+        gScrim = buildGaveta();
+        gScrim.setVisibility(View.GONE);
+        root.addView(gScrim, new FrameLayout.LayoutParams(MATCH, MATCH));
+
         drawer = buildDrawer();
         drawer.setVisibility(View.GONE);
         root.addView(drawer, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -142,12 +193,12 @@ public class MainActivity extends Activity {
                 float dy = e2.getY() - e1.getY();
                 float dx = e2.getX() - e1.getX();
                 if (Math.abs(dy) < Math.abs(dx) || Math.abs(dy) < dp(60)) return false;
-                if (!drawerOpen) {
+                if (!drawerOpen && openGroup < 0) {
                     if (dy < 0) openDrawer();
                     else expandNotifications();
                     return true;
                 }
-                if (dy > 0 && vy > 1500 && listAtTop()) {
+                if (drawerOpen && dy > 0 && vy > 1500 && listAtTop(list)) {
                     closeDrawer(true);
                     return true;
                 }
@@ -162,20 +213,24 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         hideBreach();
         hud.setRunning(true);
         hud.glitch();
+        if (!drawerOpen) Anim.start();
         if (!batteryRegistered) {
             Intent sticky = registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             batteryRegistered = true;
             if (sticky != null) batteryReceiver.onReceive(this, sticky);
         }
-        for (TextView cell : bufferCells) Fx.scramble(cell, Fx.randomCode(), 450);
+        terminal.setMessages(terminalMessages());
     }
 
     @Override protected void onPause() {
         super.onPause();
+        resumed = false;
         hud.setRunning(false);
+        Anim.stop();
         if (batteryRegistered) {
             unregisterReceiver(batteryReceiver);
             batteryRegistered = false;
@@ -187,26 +242,30 @@ public class MainActivity extends Activity {
         if (launchedSomething) {
             launchedSomething = false;
             closeDrawer(false);
+            closeGaveta(false);
         }
         hideBreach();
     }
 
     @Override protected void onDestroy() {
         launcherApps.unregisterCallback(pkgCallback);
+        Anim.stop();
         sfx.release();
         super.onDestroy();
     }
 
-    /** Apertou o botão Home com o launcher já aberto: fecha a lista. */
+    /** Apertou Home com o launcher já aberto: fecha tudo. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (drawerOpen) closeDrawer(true);
+        if (openGroup >= 0) closeGaveta(true);
     }
 
     @SuppressWarnings("deprecation")
     @SuppressLint("MissingSuperCall")
     @Override public void onBackPressed() {
         if (drawerOpen) closeDrawer(true);
+        else if (openGroup >= 0) closeGaveta(true);
         // Launcher não "fecha" com o voltar. Não tem pra onde voltar, choom.
     }
 
@@ -220,7 +279,32 @@ public class MainActivity extends Activity {
     private View buildHome() {
         LinearLayout v = new LinearLayout(this);
         v.setOrientation(LinearLayout.VERTICAL);
-        v.setPadding(dp(18), dp(10), dp(18), dp(14));
+        v.setPadding(dp(20), dp(6), dp(14), dp(10));
+
+        // linha de cima: kanji + bússola + CFG
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView kanji = text(17, Fx.PRI, true);
+        kanji.setText("武士");
+        top.addView(kanji);
+        Widgets.CompassStrip compass = new Widgets.CompassStrip(this);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(26), 1f);
+        cl.setMargins(dp(10), 0, dp(10), 0);
+        top.addView(compass, cl);
+        TextView cfg = text(11, Fx.pressText(Fx.ON_PRI), true);
+        cfg.setText("CFG");
+        cfg.setGravity(Gravity.CENTER);
+        cfg.setPadding(dp(8), dp(6), dp(8), dp(6));
+        cfg.setBackground(pressBg(new ChamferDrawable(Fx.SEC, Fx.SEC, 0, dp(6)),
+                new ChamferDrawable(Fx.PRI, Fx.PRI, 0, dp(6))));
+        cfg.setOnClickListener(x -> showMenu());
+        top.addView(cfg);
+        v.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        Widgets.DeckHeader header = new Widgets.DeckHeader(this);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hl.topMargin = dp(8);
+        v.addView(header, hl);
 
         hud = new HudView(this);
         hud.setOnClickListener(x -> {
@@ -228,98 +312,298 @@ public class MainActivity extends Activity {
             openAlarms();
         });
         hud.setOnLongClickListener(x -> {
-            sfx.play(Sfx.MENU);
-            showSettings();
+            showMenu();
             return true;
         });
-        v.addView(hud, new LinearLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout.LayoutParams hu = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hu.topMargin = dp(4);
+        v.addView(hud, hu);
 
-        v.addView(sectionHeader("// QUICKHACKS", "EXEC"));
-        favContainer = new LinearLayout(this);
-        favContainer.setOrientation(LinearLayout.VERTICAL);
-        v.addView(favContainer, new LinearLayout.LayoutParams(MATCH, WRAP));
+        // monitor + coluna de gavetas
+        split = new LinearLayout(this);
+        monitor = new Widgets.MonitorView(this);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, MATCH, 1f);
+        ml.rightMargin = dp(8);
+        split.addView(monitor, ml);
 
-        favEmpty = text(12, Fx.TEXT_DIM, false);
-        favEmpty.setText("> nenhum quickhack instalado.\n> abra a lista e segure um app pra fixar aqui.");
-        favEmpty.setPadding(dp(4), dp(8), 0, dp(8));
-        favEmpty.setLineSpacing(0, 1.3f);
-        v.addView(favEmpty);
-
-        v.addView(new View(this), new LinearLayout.LayoutParams(MATCH, 0, 1f));
-
-        v.addView(sectionHeader("// BUFFER", "6 SLOTS"));
-        LinearLayout buf = new LinearLayout(this);
-        buf.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < bufferCells.length; i++) {
-            TextView cell = text(14, Fx.SEC, true);
-            cell.setGravity(Gravity.CENTER);
-            cell.setText(Fx.randomCode());
-            cell.setBackground(new ChamferDrawable(0, Fx.SEC_DIM, Math.max(1, dp(1)), dp(6)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
-            lp.setMargins(i == 0 ? 0 : dp(4), 0, 0, 0);
-            buf.addView(cell, lp);
-            bufferCells[i] = cell;
-            cell.setOnClickListener(x -> {
+        column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < deck.length; i++) {
+            final int g = i;
+            Widgets.DeckButton btn = new Widgets.DeckButton(this, G_CODE[i], G_NAME[i], G_SUB[i], i == 0);
+            btn.setOnClickListener(x -> {
                 x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                sfx.play(Sfx.TAP);
-                Fx.scramble((TextView) x, Fx.randomCode(), 250);
+                if (openGroup == g) closeGaveta(true);
+                else openGaveta(g);
             });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
+            bl.bottomMargin = dp(5);
+            column.addView(btn, bl);
+            deck[i] = btn;
         }
-        v.addView(buf, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        TextView jack = text(16, Fx.pressText(Fx.PRI), true);
-        jack.setText("[ JACK IN ]");
-        jack.setLetterSpacing(0.25f);
-        jack.setGravity(Gravity.CENTER);
-        jack.setPadding(0, dp(16), 0, dp(16));
-        jack.setBackground(pressBg(
-                new ChamferDrawable(Fx.PRI, Fx.PRI, dp(1), dp(12)),
-                new ChamferDrawable(Fx.PRI_TINT, Fx.PRI, Math.max(1, dp(1.5f)), dp(12))));
-        jack.setOnClickListener(x -> openDrawer());
-        jack.setOnLongClickListener(x -> {
+        Widgets.DeckButton all = new Widgets.DeckButton(this, "**", "ACCESS ALL", "FULL NETWORK INDEX", true);
+        all.setOnClickListener(x -> {
+            x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            openDrawer();
+        });
+        all.setOnLongClickListener(x -> {
             showColors();
             return true;
         });
-        LinearLayout.LayoutParams jl = new LinearLayout.LayoutParams(MATCH, WRAP);
-        jl.topMargin = dp(14);
-        v.addView(jack, jl);
+        column.addView(all, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
 
-        TextView hint = text(10, Fx.TEXT_DIM, false);
-        hint.setText("↑ apps · ↓ notificações · segure o relógio: config · segure JACK IN: cores");
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(8), 0, 0);
-        v.addView(hint, new LinearLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
+        spl.topMargin = dp(6);
+        v.addView(split, spl);
+
+        terminal = new Widgets.TerminalView(this);
+        terminal.setOnClickListener(x -> {
+            sfx.play(Sfx.TAP);
+            openDrawer();
+        });
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tl.topMargin = dp(10);
+        v.addView(terminal, tl);
         return v;
     }
 
-    private void fillFavorites() {
-        favContainer.removeAllViews();
-        int i = 0;
-        for (String key : favKeys()) {
-            final AppEntry a = byKey.get(key);
-            if (a == null) continue;
-            Row row = makeRow();
-            bindRow(row, a);
-            row.meta.setText("▶ EXEC");
-            row.root.setOnClickListener(v -> launch(a, v));
-            row.root.setOnLongClickListener(v -> {
-                showAppMenu(a);
-                return true;
-            });
-            favContainer.addView(row.root, new LinearLayout.LayoutParams(MATCH, WRAP));
-            i++;
+    private String[] terminalMessages() {
+        List<String> m = new ArrayList<>();
+        m.add("scanning local subnet...");
+        m.add("ICE bypass: OK");
+        m.add(allApps.size() + " nodes indexed");
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (am != null && am.getNextAlarmClock() != null) {
+            Date next = new Date(am.getNextAlarmClock().getTriggerTime());
+            boolean h24 = DateFormat.is24HourFormat(this);
+            m.add("next alarm: " + DateFormat.format(h24 ? "EEE HH:mm" : "EEE hh:mm a", next));
         }
-        favEmpty.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+        m.add("daemon 'ping' uploaded");
+        m.add("tip: segure o relógio > SYS.MENU");
+        m.add("tip: segure um app > mover de gaveta");
+        m.add("tip: segure ACCESS ALL > SYS.COLOR");
+        m.add("wake up, samurai.");
+        return m.toArray(new String[0]);
     }
 
-    // ───────────────────────── lista de apps ("access point")
+    private void refreshDeck() {
+        for (int g = 0; g < deck.length; g++) deck[g].setCount(appsFor(g).size());
+    }
+
+    // ───────────────────────── gavetas
+
+    private FrameLayout buildGaveta() {
+        FrameLayout scrim = new FrameLayout(this);
+        scrim.setClickable(true);
+        scrim.setOnClickListener(x -> closeGaveta(true));
+
+        gPanel = new LinearLayout(this);
+        gPanel.setOrientation(LinearLayout.VERTICAL);
+        gPanel.setClickable(true);
+        gPanel.setPadding(dp(12), dp(12), dp(12), dp(10));
+        gPanel.setBackground(new ChamferDrawable(Fx.alpha(Fx.PANEL, 0xF4), Fx.PRI, Math.max(1, dp(1.5f)), dp(14)));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        gTitle = text(15, Fx.PRI, true);
+        gTitle.setLetterSpacing(0.12f);
+        head.addView(gTitle);
+        View ln = new View(this);
+        ln.setBackgroundColor(Fx.PRI_DIM);
+        LinearLayout.LayoutParams lnp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
+        lnp.setMargins(dp(8), 0, 0, 0);
+        head.addView(ln, lnp);
+        gPanel.addView(head);
+        gSub = text(9, Fx.TEXT_DIM, true);
+        gSub.setPadding(0, dp(4), 0, dp(8));
+        gPanel.addView(gSub);
+
+        FrameLayout listBox = new FrameLayout(this);
+        gList = new ListView(this);
+        gAdapter = new AppAdapter(true);
+        gList.setAdapter(gAdapter);
+        gList.setDivider(new ColorDrawable(0));
+        gList.setDividerHeight(dp(5));
+        gList.setSelector(new ColorDrawable(0));
+        gList.setVerticalScrollBarEnabled(false);
+        gList.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        gList.setOnItemClickListener((p, v, pos, id) -> launch(gAdapter.getItem(pos), v));
+        gList.setOnItemLongClickListener((p, v, pos, id) -> {
+            showAppMenu(gAdapter.getItem(pos));
+            return true;
+        });
+        AnimationSet set = new AnimationSet(true);
+        AlphaAnimation fade = new AlphaAnimation(0f, 1f);
+        TranslateAnimation slide = new TranslateAnimation(TranslateAnimation.RELATIVE_TO_SELF, 0.35f,
+                TranslateAnimation.RELATIVE_TO_SELF, 0f, TranslateAnimation.RELATIVE_TO_SELF, 0f,
+                TranslateAnimation.RELATIVE_TO_SELF, 0f);
+        set.addAnimation(fade);
+        set.addAnimation(slide);
+        set.setDuration(170);
+        set.setInterpolator(new DecelerateInterpolator());
+        LayoutAnimationController lac = new LayoutAnimationController(set, 0.22f);
+        gList.setLayoutAnimation(lac);
+        listBox.addView(gList, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        gEmpty = text(11, Fx.TEXT_DIM, false);
+        gEmpty.setLineSpacing(0, 1.3f);
+        gEmpty.setPadding(dp(2), dp(6), dp(2), 0);
+        listBox.addView(gEmpty, new FrameLayout.LayoutParams(MATCH, WRAP));
+        gPanel.addView(listBox, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        gFoot = text(8, Fx.TEXT_DIM, true);
+        gFoot.setPadding(0, dp(8), 0, 0);
+        gPanel.addView(gFoot);
+
+        scrim.addView(gPanel, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        gSweep = new View(this);
+        gSweep.setBackgroundColor(Fx.alpha(Fx.PRI, 0x99));
+        scrim.addView(gSweep, new FrameLayout.LayoutParams(MATCH, Math.max(1, dp(2))));
+        return scrim;
+    }
+
+    private void openGaveta(int g) {
+        if (drawerOpen) return;
+        boolean switching = openGroup >= 0;
+        openGroup = g;
+        for (int i = 0; i < deck.length; i++) deck[i].setHot(i == g);
+        sfx.play(switching ? Sfx.TAP : Sfx.OPEN);
+
+        // posiciona o painel à esquerda da coluna de botões, na altura do monitor
+        int[] rootLoc = new int[2], splitLoc = new int[2], colLoc = new int[2];
+        root.getLocationInWindow(rootLoc);
+        split.getLocationInWindow(splitLoc);
+        column.getLocationInWindow(colLoc);
+        int left = dp(18);
+        int top = splitLoc[1] - rootLoc[1] - dp(4);
+        int right = colLoc[0] - rootLoc[0] - dp(6);
+        int height = split.getHeight() + dp(8);
+
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) gScrim.getLayoutParams();
+        sl.width = right;
+        gScrim.setLayoutParams(sl);
+        FrameLayout.LayoutParams pl = (FrameLayout.LayoutParams) gPanel.getLayoutParams();
+        pl.width = right - left;
+        pl.height = height;
+        pl.leftMargin = left;
+        pl.topMargin = top;
+        gPanel.setLayoutParams(pl);
+        FrameLayout.LayoutParams wl = (FrameLayout.LayoutParams) gSweep.getLayoutParams();
+        wl.width = right - left;
+        wl.leftMargin = left;
+        wl.topMargin = top;
+        gSweep.setLayoutParams(wl);
+
+        List<AppEntry> apps = appsFor(g);
+        gAdapter.setSource(apps);
+        gEmpty.setVisibility(apps.isEmpty() ? View.VISIBLE : View.GONE);
+        gEmpty.setText(g == G_QUICK
+                ? "> nenhum quickhack instalado.\n> segure um app e escolha 'Fixar nos QUICKHACKS'."
+                : "> gaveta vazia.\n> segure um app em qualquer lista e use 'Mover para gaveta'.");
+        gSub.setText(G_SUB[g] + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
+        gFoot.setText("SCANNING " + G_NAME[g] + " // V." + (201 + g * 37) + "." + (391 - g * 11) + ".162");
+        Fx.scramble(gTitle, G_NAME[g], 320);
+
+        gScrim.setVisibility(View.VISIBLE);
+        gScrim.animate().cancel();
+        gScrim.setAlpha(1f);
+        gPanel.animate().cancel();
+        gPanel.setPivotX(pl.width);
+        gPanel.setPivotY(height / 2f);
+        if (!switching) {
+            gPanel.setScaleX(0.25f);
+            gPanel.setAlpha(0f);
+        } else {
+            gPanel.setScaleX(0.96f);
+        }
+        gPanel.animate().scaleX(1f).alpha(1f).setDuration(switching ? 110 : 200)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        gList.setSelection(0);
+        gList.scheduleLayoutAnimation();
+
+        gSweep.animate().cancel();
+        gSweep.setAlpha(1f);
+        gSweep.setTranslationY(0);
+        gSweep.animate().translationY(height).setDuration(520).setStartDelay(60)
+                .withEndAction(() -> gSweep.setAlpha(0f)).start();
+    }
+
+    private void closeGaveta(boolean animate) {
+        if (openGroup < 0) return;
+        openGroup = -1;
+        for (Widgets.DeckButton b : deck) b.setHot(false);
+        gPanel.animate().cancel();
+        gSweep.animate().cancel();
+        gSweep.setAlpha(0f);
+        if (animate) {
+            sfx.play(Sfx.CLOSE);
+            gPanel.animate().scaleX(0.2f).alpha(0f).setDuration(140)
+                    .withEndAction(() -> { if (openGroup < 0) gScrim.setVisibility(View.GONE); }).start();
+        } else {
+            gScrim.setVisibility(View.GONE);
+        }
+    }
+
+    private List<AppEntry> appsFor(int g) {
+        List<AppEntry> out = new ArrayList<>();
+        if (g == G_QUICK) {
+            for (String k : favKeys()) {
+                AppEntry a = byKey.get(k);
+                if (a != null) out.add(a);
+            }
+            return out;
+        }
+        for (AppEntry a : allApps) if (groupOf(a) == g) out.add(a);
+        return out;
+    }
+
+    private int groupOf(AppEntry a) {
+        int o = prefs.getInt("grp:" + a.key, -1);
+        return o > 0 && o < G_NAME.length ? o : a.autoGroup;
+    }
+
+    /** Chuta a gaveta pelo nome do pacote e, se não der, pela categoria que o app declara. */
+    private static int guessGroup(String pkg, String label, ApplicationInfo ai) {
+        String s = (pkg + " " + label).toLowerCase(Locale.ROOT);
+        String[] comms = {"whatsapp", "telegram", "signal", "messag", "mms", "sms", "dialer", "phone", "contacts",
+                "mail", "outlook", "discord", "instagram", "facebook", "twitter", "snapchat", "linkedin",
+                "reddit", "slack", "teams", "zoom", "skype", "threads", "chat", "orca", "bluesky", "mastodon"};
+        String[] media = {"camera", "gallery", "photo", "youtube", "spotify", "music", "deezer", "netflix",
+                "primevideo", "disney", "hbo", "twitch", "video", "player", "tiktok", "soundcloud", "podcast",
+                "globoplay", "crunchyroll", "recorder", "radio", "vlc", "kick", "pinterest", "musically"};
+        String[] nav = {"maps", "waze", "uber", "taxi", "99app", "weather", "clima", "news", "noticia",
+                "earth", "moovit", "transit", "ifood", "rappi", "airbnb", "booking"};
+        String[] arcade = {"game", "games", "steam", "epic", "roblox", "minecraft", "xbox", "playstation",
+                "supercell", "nintendo", "riot", "miHoYo".toLowerCase(Locale.ROOT), "garena"};
+        for (String k : comms) if (s.contains(k)) return G_COMMS;
+        for (String k : media) if (s.contains(k)) return G_MEDIA;
+        for (String k : arcade) if (s.contains(k)) return G_ARCADE;
+        for (String k : nav) if (s.contains(k)) return G_NAV;
+        if (ai != null) {
+            switch (ai.category) {
+                case ApplicationInfo.CATEGORY_SOCIAL: return G_COMMS;
+                case ApplicationInfo.CATEGORY_AUDIO:
+                case ApplicationInfo.CATEGORY_VIDEO:
+                case ApplicationInfo.CATEGORY_IMAGE: return G_MEDIA;
+                case ApplicationInfo.CATEGORY_GAME: return G_ARCADE;
+                case ApplicationInfo.CATEGORY_MAPS:
+                case ApplicationInfo.CATEGORY_NEWS: return G_NAV;
+                default: break;
+            }
+        }
+        return G_NETRUN;
+    }
+
+    // ───────────────────────── lista completa ("access point")
 
     private LinearLayout buildDrawer() {
         LinearLayout d = new LinearLayout(this);
         d.setOrientation(LinearLayout.VERTICAL);
         d.setBackgroundColor(Fx.BG);
         d.setPadding(dp(18), dp(14), dp(18), 0);
-        d.setClickable(true); // engole toques pra não vazar pra tela de baixo
+        d.setClickable(true);
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -377,7 +661,8 @@ public class MainActivity extends Activity {
         d.addView(sr, srp);
 
         list = new ListView(this);
-        adapter = new AppAdapter();
+        adapter = new AppAdapter(false);
+        adapter.countView = drawerCount;
         list.setAdapter(adapter);
         list.setDivider(new ColorDrawable(Fx.PRI_FAINT));
         list.setDividerHeight(Math.max(1, dp(1)));
@@ -391,11 +676,11 @@ public class MainActivity extends Activity {
             showAppMenu(adapter.getItem(pos));
             return true;
         });
-        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(android.widget.AbsListView v, int state) {
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView v, int state) {
                 if (state == SCROLL_STATE_TOUCH_SCROLL) hideKeyboard();
             }
-            @Override public void onScroll(android.widget.AbsListView v, int f, int vis, int total) {}
+            @Override public void onScroll(AbsListView v, int f, int vis, int total) {}
         });
         d.addView(list, new LinearLayout.LayoutParams(MATCH, 0, 1f));
         return d;
@@ -403,11 +688,13 @@ public class MainActivity extends Activity {
 
     private void openDrawer() {
         if (drawerOpen) return;
+        closeGaveta(false);
         drawerOpen = true;
+        Anim.stop(); // a tela de baixo fica coberta: para de animar
         sfx.play(Sfx.OPEN);
         hud.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         search.setText("");
-        adapter.filter("");
+        adapter.setSource(allApps);
         list.setSelection(0);
         drawer.animate().cancel();
         drawer.setVisibility(View.VISIBLE);
@@ -431,6 +718,7 @@ public class MainActivity extends Activity {
         hideKeyboard();
         search.clearFocus();
         drawer.animate().cancel();
+        if (resumed) Anim.start();
         if (animate) {
             sfx.play(Sfx.CLOSE);
             drawer.animate().alpha(0f).translationY(dp(48)).setDuration(140)
@@ -442,9 +730,9 @@ public class MainActivity extends Activity {
         hud.glitch();
     }
 
-    private boolean listAtTop() {
-        if (list.getChildCount() == 0) return true;
-        return list.getFirstVisiblePosition() == 0 && list.getChildAt(0).getTop() >= list.getPaddingTop();
+    private static boolean listAtTop(ListView l) {
+        if (l.getChildCount() == 0) return true;
+        return l.getFirstVisiblePosition() == 0 && l.getChildAt(0).getTop() >= l.getPaddingTop();
     }
 
     private void hideKeyboard() {
@@ -453,22 +741,34 @@ public class MainActivity extends Activity {
     }
 
     final class AppAdapter extends BaseAdapter {
+        final boolean boxed;
+        TextView countView;
+        private List<AppEntry> source = new ArrayList<>();
         private final List<AppEntry> shown = new ArrayList<>();
+        private String query = "";
+
+        AppAdapter(boolean boxed) { this.boxed = boxed; }
+
+        void setSource(List<AppEntry> s) {
+            source = s;
+            filter(query);
+        }
 
         void filter(String q) {
+            query = q;
             String n = Fx.norm(q.trim());
             shown.clear();
             if (n.isEmpty()) {
-                shown.addAll(allApps);
+                shown.addAll(source);
             } else {
                 List<AppEntry> rest = new ArrayList<>();
-                for (AppEntry a : allApps) {
-                    if (a.norm.startsWith(n)) shown.add(a);           // começa com: primeiro
-                    else if (a.norm.contains(n)) rest.add(a);         // contém: depois
+                for (AppEntry a : source) {
+                    if (a.norm.startsWith(n)) shown.add(a);       // começa com: primeiro
+                    else if (a.norm.contains(n)) rest.add(a);     // contém: depois
                 }
                 shown.addAll(rest);
             }
-            drawerCount.setText(String.format(Locale.US, "%03d NODES", shown.size()));
+            if (countView != null) countView.setText(String.format(Locale.US, "%03d NODES", shown.size()));
             notifyDataSetChanged();
         }
 
@@ -479,20 +779,24 @@ public class MainActivity extends Activity {
         @Override public View getView(int pos, View convert, ViewGroup parent) {
             Row r;
             if (convert == null) {
-                r = makeRow();
+                r = makeRow(boxed);
                 r.root.setTag(r);
             } else {
                 r = (Row) convert.getTag();
             }
             AppEntry a = shown.get(pos);
             bindRow(r, a);
-            boolean fav = favKeys().contains(a.key);
-            r.meta.setText(fav ? "◆ QH" : (a.work ? "WORK" : ""));
+            if (boxed) {
+                r.meta.setText("▶");
+            } else {
+                boolean fav = favKeys().contains(a.key);
+                r.meta.setText(fav ? "◆ QH" : G_CODE[groupOf(a)]);
+            }
             return r.root;
         }
     }
 
-    // ───────────────────────── linhas (usadas na lista e nos quickhacks)
+    // ───────────────────────── linhas de app
 
     static final class Row {
         LinearLayout root;
@@ -500,26 +804,31 @@ public class MainActivity extends Activity {
         ImageView icon;
     }
 
-    private Row makeRow() {
+    private Row makeRow(boolean boxed) {
         Row r = new Row();
         r.root = new LinearLayout(this);
         r.root.setGravity(Gravity.CENTER_VERTICAL);
-        r.root.setPadding(dp(6), dp(10), dp(8), dp(10));
-        r.root.setBackground(pressBg(
-                new ChamferDrawable(Fx.PRI, 0, 0, dp(8)),
-                new ColorDrawable(0)));
+        if (boxed) {
+            r.root.setPadding(dp(8), dp(9), dp(10), dp(9));
+            r.root.setBackground(pressBg(
+                    new ChamferDrawable(Fx.PRI, Fx.PRI, Math.max(1, dp(1)), dp(8)),
+                    new ChamferDrawable(Fx.PRI_TINT, Fx.PRI_DIM, Math.max(1, dp(1)), dp(8))));
+        } else {
+            r.root.setPadding(dp(6), dp(10), dp(8), dp(10));
+            r.root.setBackground(pressBg(new ChamferDrawable(Fx.PRI, 0, 0, dp(8)), new ColorDrawable(0)));
+        }
 
         r.hex = text(11, Fx.pressText(Fx.SEC), true);
         r.hex.setDuplicateParentStateEnabled(true);
-        r.root.addView(r.hex, new LinearLayout.LayoutParams(dp(30), WRAP));
+        r.root.addView(r.hex, new LinearLayout.LayoutParams(dp(26), WRAP));
 
         r.icon = new ImageView(this);
         r.icon.setDuplicateParentStateEnabled(true);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(iconPx, iconPx);
-        ip.rightMargin = dp(12);
+        ip.rightMargin = dp(10);
         r.root.addView(r.icon, ip);
 
-        r.label = text(15, Fx.pressText(Fx.PRI), true);
+        r.label = text(boxed ? 13 : 15, Fx.pressText(Fx.PRI), true);
         r.label.setDuplicateParentStateEnabled(true);
         r.label.setSingleLine(true);
         r.label.setEllipsize(TextUtils.TruncateAt.END);
@@ -528,7 +837,7 @@ public class MainActivity extends Activity {
 
         r.meta = text(10, Fx.pressText(Fx.TEXT_DIM), true);
         r.meta.setDuplicateParentStateEnabled(true);
-        r.meta.setPadding(dp(8), 0, 0, 0);
+        r.meta.setPadding(dp(6), 0, 0, 0);
         r.root.addView(r.meta);
         return r;
     }
@@ -618,12 +927,36 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── menus
 
+    private void showMenu() {
+        sfx.play(Sfx.MENU);
+        String[] items = {
+                "Efeitos e animações",
+                "Cores // SYS.COLOR",
+                "Sons // SYS.AUDIO",
+                "Trocar launcher padrão",
+        };
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("SYS.MENU // BREACH//OS v1.1")
+                .setItems(items, (dlg, which) -> {
+                    if (which == 0) showSettings();
+                    else if (which == 1) showColors();
+                    else if (which == 2) showAudio();
+                    else {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+                        } catch (Exception ignored) {}
+                    }
+                })
+                .show();
+    }
+
     private void showAppMenu(final AppEntry a) {
         if (a == null) return;
         sfx.play(Sfx.MENU);
         final boolean fav = favKeys().contains(a.key);
         String[] items = {
                 fav ? "Remover dos QUICKHACKS" : "Fixar nos QUICKHACKS",
+                "Mover para gaveta…  (agora: " + G_NAME[groupOf(a)] + ")",
                 "Info do app",
                 "Desinstalar",
         };
@@ -631,21 +964,50 @@ public class MainActivity extends Activity {
                 .setTitle(a.labelUpper)
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) toggleFav(a);
-                    else if (which == 1) {
+                    else if (which == 1) showMoveMenu(a);
+                    else if (which == 2) {
                         try {
                             launcherApps.startAppDetailsActivity(a.component, a.user, null, null);
                         } catch (Exception ignored) {}
                     } else {
                         try {
-                            Intent del = new Intent(Intent.ACTION_DELETE,
-                                    Uri.parse("package:" + a.component.getPackageName()));
-                            startActivity(del);
+                            startActivity(new Intent(Intent.ACTION_DELETE,
+                                    Uri.parse("package:" + a.component.getPackageName())));
                         } catch (Exception e) {
                             Toast.makeText(this, "Não deu pra desinstalar daqui", Toast.LENGTH_SHORT).show();
                         }
                     }
                 })
                 .show();
+    }
+
+    private void showMoveMenu(final AppEntry a) {
+        final String[] opts = new String[G_NAME.length];
+        for (int g = 1; g < G_NAME.length; g++) opts[g - 1] = G_CODE[g] + "  " + G_NAME[g];
+        opts[G_NAME.length - 1] = "AUTOMÁTICO  (" + G_NAME[a.autoGroup] + ")";
+        int cur = prefs.getInt("grp:" + a.key, -1);
+        int checked = cur > 0 ? cur - 1 : G_NAME.length - 1;
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("MOVER " + a.labelUpper)
+                .setSingleChoiceItems(opts, checked, (dlg, which) -> {
+                    if (which == G_NAME.length - 1) prefs.edit().remove("grp:" + a.key).apply();
+                    else prefs.edit().putInt("grp:" + a.key, which + 1).apply();
+                    sfx.play(Sfx.GRANT);
+                    dlg.dismiss();
+                    refreshAfterChange();
+                })
+                .show();
+    }
+
+    private void refreshAfterChange() {
+        refreshDeck();
+        adapter.notifyDataSetChanged();
+        if (openGroup >= 0) {
+            List<AppEntry> apps = appsFor(openGroup);
+            gAdapter.setSource(apps);
+            gEmpty.setVisibility(apps.isEmpty() ? View.VISIBLE : View.GONE);
+            gSub.setText(G_SUB[openGroup] + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
+        }
     }
 
     private void showSettings() {
@@ -658,14 +1020,10 @@ public class MainActivity extends Activity {
                     SharedPreferences.Editor e = prefs.edit();
                     for (int i = 0; i < cur.length; i++) e.putBoolean(PREF_KEYS[i], cur[i]);
                     e.apply();
+                    sfx.play(Sfx.GRANT);
                     applyPrefs();
                 })
-                .setNeutralButton("Launcher padrão", (dlg, w) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
-                    } catch (Exception ignored) {}
-                })
-                .setNegativeButton("Cores", (dlg, w) -> showColors())
+                .setNegativeButton("Cancelar", null)
                 .show();
     }
 
@@ -674,16 +1032,50 @@ public class MainActivity extends Activity {
         ColorEditor.show(this, sfx, Fx.read(prefs), colors -> {
             sfx.play(Sfx.GRANT);
             Fx.save(prefs, colors);
-            // Reconstrói a tela inteira com a paleta nova (rapidinho, é um launcher sem peso).
+            // Reconstrói a tela inteira com a paleta nova.
             ui.postDelayed(this::recreate, 180);
+        });
+    }
+
+    private void showAudio() {
+        audioEditor = new AudioEditor(this, sfx, slot -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("audio/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/mpeg", "audio/mp3", "audio/*"});
+            try {
+                startActivityForResult(i, REQ_SOUND + slot);
+            } catch (Exception e) {
+                Toast.makeText(this, "Nenhum seletor de arquivos encontrado", Toast.LENGTH_SHORT).show();
+            }
+        });
+        audioEditor.show();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req < REQ_SOUND || req >= REQ_SOUND + Sfx.COUNT) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        final int slot = req - REQ_SOUND;
+        Toast.makeText(this, "Carregando som…", Toast.LENGTH_SHORT).show();
+        sfx.setCustom(slot, data.getData(), (ok, msg) -> {
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            if (audioEditor != null) audioEditor.refresh();
+            if (ok) sfx.test(slot);
         });
     }
 
     private void applyPrefs() {
         sfx.enabled = prefs.getBoolean("sfx", true);
+        Anim.enabled = prefs.getBoolean("anim", true);
+        if (resumed && !drawerOpen) {
+            Anim.stop();
+            Anim.start();
+        }
         scanlines.setVisibility(prefs.getBoolean("scan", true) ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
-        fillFavorites();
+        gAdapter.notifyDataSetChanged();
     }
 
     private void openAlarms() {
@@ -722,8 +1114,7 @@ public class MainActivity extends Activity {
         }
         sfx.play(Sfx.TAP);
         prefs.edit().putString("favs", TextUtils.join("\n", f)).apply();
-        fillFavorites();
-        adapter.notifyDataSetChanged();
+        refreshAfterChange();
     }
 
     // ───────────────────────── carregar apps
@@ -732,7 +1123,7 @@ public class MainActivity extends Activity {
         String label, labelUpper, norm, key, code;
         ComponentName component;
         UserHandle user;
-        boolean work;
+        int autoGroup;
         Bitmap icon;
     }
 
@@ -740,7 +1131,6 @@ public class MainActivity extends Activity {
         final String self = getPackageName();
         new Thread(() -> {
             List<AppEntry> out = new ArrayList<>();
-            UserHandle me = Process.myUserHandle();
             for (UserHandle u : launcherApps.getProfiles()) {
                 for (LauncherActivityInfo info : launcherApps.getActivityList(null, u)) {
                     ComponentName cn = info.getComponentName();
@@ -751,9 +1141,9 @@ public class MainActivity extends Activity {
                     e.norm = Fx.norm(e.label);
                     e.component = cn;
                     e.user = u;
-                    e.work = !u.equals(me);
                     e.key = cn.flattenToShortString() + "#" + u.hashCode();
                     e.code = Fx.code(e.key);
+                    e.autoGroup = guessGroup(cn.getPackageName(), e.label, info.getApplicationInfo());
                     e.icon = rasterize(info.getBadgedIcon(0));
                     out.add(e);
                 }
@@ -766,13 +1156,14 @@ public class MainActivity extends Activity {
                 allApps.addAll(out);
                 byKey.clear();
                 for (AppEntry e : out) byKey.put(e.key, e);
-                adapter.filter(search.getText().toString());
-                fillFavorites();
+                adapter.setSource(allApps);
+                refreshAfterChange();
+                terminal.setMessages(terminalMessages());
             });
         }, "breach-loader").start();
     }
 
-    /** Converte o ícone num bitmapzinho de 28dp: gasta bem menos RAM que guardar o original. */
+    /** Converte o ícone num bitmapzinho: gasta bem menos RAM que guardar o original. */
     private Bitmap rasterize(Drawable d) {
         Bitmap b = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888);
         if (d != null) {
@@ -804,7 +1195,12 @@ public class MainActivity extends Activity {
             int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             boolean chg = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
-            if (level >= 0 && scale > 0) hud.setBattery(level * 100 / scale, chg);
+            if (level >= 0 && scale > 0) {
+                int pct = level * 100 / scale;
+                hud.setBattery(pct, chg);
+                monitor.setBattery(pct, chg);
+                monitor.invalidate();
+            }
         }
     };
 
@@ -823,29 +1219,10 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private TextView text(float sp, android.content.res.ColorStateList colors, boolean bold) {
+    private TextView text(float sp, ColorStateList colors, boolean bold) {
         TextView t = text(sp, Fx.PRI, bold);
         t.setTextColor(colors);
         return t;
-    }
-
-    private View sectionHeader(String title, String right) {
-        LinearLayout h = new LinearLayout(this);
-        h.setGravity(Gravity.CENTER_VERTICAL);
-        h.setPadding(0, dp(16), 0, dp(6));
-        TextView t = text(11, Fx.PRI, true);
-        t.setLetterSpacing(0.12f);
-        t.setText(title);
-        h.addView(t);
-        View ln = new View(this);
-        ln.setBackgroundColor(Fx.PRI_DIM);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
-        lp.setMargins(dp(8), 0, dp(8), 0);
-        h.addView(ln, lp);
-        TextView r = text(10, Fx.SEC_DIM, false);
-        r.setText(right);
-        h.addView(r);
-        return h;
     }
 
     private static StateListDrawable pressBg(Drawable pressed, Drawable normal) {
