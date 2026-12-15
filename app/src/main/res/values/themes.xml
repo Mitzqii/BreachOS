@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF0A0B0F</color>
+    <color name="panel">#FF12141A</color>
+    <color name="neon">#FFD0ED57</color>
+    <color name="cyan">#FF5EF6FF</color>
+
+    <style name="Theme.Breach" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">@color/neon</item>
+        <item name="android:colorControlActivated">@color/neon</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+
+    <style name="Theme.Breach.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/neon</item>
+        <item name="android:colorControlActivated">@color/neon</item>
+        <item name="android:colorBackground">@color/panel</item>
+        <item name="android:textColorPrimary">@color/neon</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+</resources>

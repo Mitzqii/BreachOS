@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Um ">_" neon dentro de uma moldura chanfrada -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#D0ED57"
+        android:strokeWidth="2.5"
+        android:fillColor="#00000000"
+        android:pathData="M30,32 L70,32 L78,40 L78,76 L38,76 L30,68 Z" />
+    <path
+        android:strokeColor="#D0ED57"
+        android:strokeWidth="5"
+        android:strokeLineCap="square"
+        android:fillColor="#00000000"
+        android:pathData="M41,45 L51,54 L41,63" />
+    <path
+        android:fillColor="#5EF6FF"
+        android:pathData="M55,60 L68,60 L68,65 L55,65 Z" />
+</vector>
