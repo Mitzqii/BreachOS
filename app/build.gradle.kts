@@ -10,17 +10,30 @@ android {
         applicationId = "com.mitzqii.breach"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.2.1"
+    }
+
+    // Chave fixa (a mesma do HexCore): cada versão nova instala POR CIMA, sem desinstalar.
+    signingConfigs {
+        create("hex") {
+            storeFile = file("hexcore.keystore")
+            storePassword = "hexcore7k"
+            keyAlias = "hexcore"
+            keyPassword = "hexcore7k"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("hex")
+        }
         release {
-            // Encolhe o APK ao máximo. Assinado com a chave de debug só pra dar pra instalar direto.
+            // Encolhe o APK ao máximo.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("hex")
         }
     }
 

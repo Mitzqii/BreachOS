@@ -23,5 +23,5 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
 9. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
 
 ## Observação
-O APK do Actions é assinado com uma chave de debug gerada na hora, que muda a cada build.
-Pra atualizar, desinstale a versão anterior antes (você perde só os quickhacks fixados).
+A partir da v1.2.1 o APK é assinado com uma chave fixa (`app/hexcore.keystore`, a mesma do HexCore).
+Quem tem a v1.2.1 ou mais nova atualiza instalando por cima. Vindo de uma versão anterior, desinstale uma última vez.
