@@ -19,6 +19,8 @@ import java.util.Locale;
  * Tudo desenhado num único Canvas e redesenhado 1x por segundo (só enquanto a tela está visível).
  */
 final class HudView extends View {
+    /** v1.2: a bateria virou a barra de HP, então a linha de cima (SYS.CLOCK + PWR) some. */
+    static final boolean COMPACT = true;
     private final float d;
     private final Paint small, smallR, clock, ghost, secs, dateP, dim, dimR, line, seg, bgP;
     private final float yTop, yLine, yClock, yDate, yStats, totalH, capH;
@@ -74,7 +76,7 @@ final class HudView extends View {
         capH = r.height();
 
         yTop = 14 * d;
-        yLine = yTop + 9 * d;
+        yLine = COMPACT ? 4 * d : yTop + 9 * d;
         yClock = yLine + 20 * d + capH;
         yDate = yClock + 22 * d;
         yStats = yDate + 17 * d;
@@ -152,6 +154,13 @@ final class HudView extends View {
         final int w = getWidth();
 
         // ── linha de cima: nome + bateria segmentada
+        if (!COMPACT) drawTopRow(c, w);
+
+        // ── régua com "dente"
+        drawRest(c, w);
+    }
+
+    private void drawTopRow(Canvas c, int w) {
         c.drawText("SYS.CLOCK", 0, yTop, small);
         String bt = battery < 0 ? "PWR --" : (charging ? "CHG " : "PWR ") + battery + "%";
         c.drawText(bt, w, yTop, smallR);
@@ -163,8 +172,9 @@ final class HudView extends View {
             c.drawRect(x, yTop - 9 * d, x + 5 * d, yTop, seg);
             x += 7 * d;
         }
+    }
 
-        // ── régua com "dente"
+    private void drawRest(Canvas c, int w) {
         c.drawLine(0, yLine, w, yLine, line);
         seg.setColor(Fx.PRI);
         c.drawRect(0, yLine - 1.5f * d, 28 * d, yLine + 1.5f * d, seg);

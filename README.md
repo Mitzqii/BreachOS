@@ -7,7 +7,7 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   (ou manualmente em Actions → Build APK → Run workflow). O APK sai em *Artifacts* → `BreachOS-apk`.
 - **Android Studio:** File → Open → pasta `BreachOS` → Build → Build APK(s).
 
-## Usar (v1.1)
+## Usar (v1.2)
 1. Instale o APK e aperte Home → escolha **BREACH//OS** → "Sempre".
 2. **Gavetas** (coluna da direita): QUICKHACKS, COMMS, MEDIA, NETRUN, ARCADE e NAV. Os apps são separados
    automaticamente; segure um app → "Mover para gaveta…" pra corrigir. **ACCESS ALL** (ou deslizar ↑) abre a lista completa.
@@ -17,7 +17,10 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
 6. **SYS.AUDIO**: volume e troca de cada um dos 8 efeitos por um MP3 seu (curto, até ~1,5 MB), com teste e
    botão pra voltar ao som original. Os sons ficam mudos com o celular no silencioso.
 7. Toque no relógio → alarmes. Deslize ↓ → notificações. Toque no terminal → lista completa.
-8. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
+8. **IMG.FEED (v1.2)**: dois porta-retratos — 01 no topo (com a barra de **HP** = bateria embaixo) e 02 no
+   monitor. Toque num quadro vazio pra escolher a foto; toque numa foto = glitch; segure = menu. No menu
+   (CFG → Fotos) dá pra trocar o efeito da camada (GLITCH, CRT, GAME BOY, LIMPO), a cor e a opacidade.
+9. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
 
 ## Observação
 O APK do Actions é assinado com uma chave de debug gerada na hora, que muda a cada build.

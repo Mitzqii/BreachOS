@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int REQ_SOUND = 700;
+    private static final int REQ_PHOTO = 800;
 
     // Configurações (botão CFG ou segurar o relógio)
     private static final String[] PREF_KEYS = {"anim", "neon", "breach", "kbd", "scan", "sfx"};
@@ -112,6 +113,9 @@ public class MainActivity extends Activity {
     private HudView hud;
     private Widgets.MonitorView monitor;
     private Widgets.TerminalView terminal;
+    private final PhotoFrame[] photos = new PhotoFrame[2];
+    private Widgets.HpBar hp;
+    private PhotoEditor photoEditor;
     private LinearLayout split, column;
     private final Widgets.DeckButton[] deck = new Widgets.DeckButton[6];
 
@@ -209,6 +213,7 @@ public class MainActivity extends Activity {
         launcherApps.registerCallback(pkgCallback, ui);
         applyPrefs();
         loadApps();
+        loadPhotos();
     }
 
     @Override protected void onResume() {
@@ -281,15 +286,30 @@ public class MainActivity extends Activity {
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(dp(20), dp(6), dp(14), dp(10));
 
-        // linha de cima: kanji + bússola + CFG
+        // bloco de cima: [foto 01 + HP]  |  [bússola + cabeçalho]
+        LinearLayout topBlock = new LinearLayout(this);
+        LinearLayout leftCol = new LinearLayout(this);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        photos[0] = makePhoto(0, "IMG.FEED // 01");
+        leftCol.addView(photos[0], new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        hp = new Widgets.HpBar(this);
+        LinearLayout.LayoutParams hpl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hpl.topMargin = dp(5);
+        leftCol.addView(hp, hpl);
+        LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, MATCH, 0.46f);
+        lcl.rightMargin = dp(10);
+        topBlock.addView(leftCol, lcl);
+
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView kanji = text(17, Fx.PRI, true);
+        TextView kanji = text(14, Fx.PRI, true);
         kanji.setText("武士");
         top.addView(kanji);
         Widgets.CompassStrip compass = new Widgets.CompassStrip(this);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(26), 1f);
-        cl.setMargins(dp(10), 0, dp(10), 0);
+        cl.setMargins(dp(6), 0, dp(6), 0);
         top.addView(compass, cl);
         TextView cfg = text(11, Fx.pressText(Fx.ON_PRI), true);
         cfg.setText("CFG");
@@ -299,12 +319,13 @@ public class MainActivity extends Activity {
                 new ChamferDrawable(Fx.PRI, Fx.PRI, 0, dp(6))));
         cfg.setOnClickListener(x -> showMenu());
         top.addView(cfg);
-        v.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        Widgets.DeckHeader header = new Widgets.DeckHeader(this);
+        rightCol.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+        Widgets.DeckHeader header = new Widgets.DeckHeader(this, true);
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(MATCH, WRAP);
         hl.topMargin = dp(8);
-        v.addView(header, hl);
+        rightCol.addView(header, hl);
+        topBlock.addView(rightCol, new LinearLayout.LayoutParams(0, WRAP, 0.54f));
+        v.addView(topBlock, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         hud = new HudView(this);
         hud.setOnClickListener(x -> {
@@ -316,15 +337,23 @@ public class MainActivity extends Activity {
             return true;
         });
         LinearLayout.LayoutParams hu = new LinearLayout.LayoutParams(MATCH, WRAP);
-        hu.topMargin = dp(4);
+        hu.topMargin = dp(8);
         v.addView(hud, hu);
 
         // monitor + coluna de gavetas
         split = new LinearLayout(this);
+        LinearLayout monCol = new LinearLayout(this);
+        monCol.setOrientation(LinearLayout.VERTICAL);
         monitor = new Widgets.MonitorView(this);
+        monitor.setCompact(true);
+        monCol.addView(monitor, new LinearLayout.LayoutParams(MATCH, WRAP));
+        photos[1] = makePhoto(1, "CAM.FEED // 02");
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(MATCH, 0, 1f);
+        p2.topMargin = dp(6);
+        monCol.addView(photos[1], p2);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, MATCH, 1f);
         ml.rightMargin = dp(8);
-        split.addView(monitor, ml);
+        split.addView(monCol, ml);
 
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -932,15 +961,17 @@ public class MainActivity extends Activity {
         String[] items = {
                 "Efeitos e animações",
                 "Cores // SYS.COLOR",
+                "Fotos // IMG.FEED",
                 "Sons // SYS.AUDIO",
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.1")
+                .setTitle("SYS.MENU // BREACH//OS v1.2")
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) showSettings();
                     else if (which == 1) showColors();
-                    else if (which == 2) showAudio();
+                    else if (which == 2) showPhotos();
+                    else if (which == 3) showAudio();
                     else {
                         try {
                             startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -1055,6 +1086,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req >= REQ_PHOTO && req < REQ_PHOTO + photos.length) {
+            if (res == RESULT_OK && data != null && data.getData() != null) importPhoto(req - REQ_PHOTO, data.getData());
+            return;
+        }
         if (req < REQ_SOUND || req >= REQ_SOUND + Sfx.COUNT) return;
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         final int slot = req - REQ_SOUND;
@@ -1090,6 +1125,141 @@ public class MainActivity extends Activity {
             Object sb = getSystemService("statusbar");
             Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb);
         } catch (Exception ignored) {}
+    }
+
+
+    // ───────────────────────── porta-retratos (IMG.FEED)
+
+    private PhotoFrame makePhoto(final int slot, String label) {
+        PhotoFrame f = new PhotoFrame(this, slot, label);
+        f.setOnClickListener(x -> {
+            x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (!f.hasPhoto()) {
+                sfx.play(Sfx.MENU);
+                pickPhoto(slot);
+            } else {
+                sfx.play(Sfx.BREACH);
+                f.burst();
+            }
+        });
+        f.setOnLongClickListener(x -> {
+            showPhotos();
+            return true;
+        });
+        return f;
+    }
+
+    private int photoFx(int s) { return prefs.getInt("ph_fx_" + s, s == 0 ? PhotoFrame.FX_CRT : PhotoFrame.FX_GLITCH); }
+
+    private int photoColor(int s) {
+        String k = "ph_col_" + s;
+        return prefs.contains(k) ? prefs.getInt(k, Fx.PRI) : (s == 0 ? Fx.PRI : Fx.SEC); // sem escolha = cor do tema
+    }
+
+    private float photoOpacity(int s) { return prefs.getFloat("ph_op_" + s, 0.30f); }
+
+    private java.io.File photoFile(int s) { return new java.io.File(getFilesDir(), "photo_" + s + ".jpg"); }
+
+    private void pickPhoto(int slot) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, REQ_PHOTO + slot);
+        } catch (Exception e) {
+            Toast.makeText(this, "Nenhum seletor de imagens encontrado", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showPhotos() {
+        sfx.play(Sfx.MENU);
+        photoEditor = new PhotoEditor(this, sfx, new PhotoEditor.Host() {
+            @Override public void pickPhoto(int slot) { MainActivity.this.pickPhoto(slot); }
+            @Override public void removePhoto(int slot) {
+                //noinspection ResultOfMethodCallIgnored
+                photoFile(slot).delete();
+                photos[slot].setPhoto(null);
+            }
+            @Override public boolean hasPhoto(int slot) { return photos[slot].hasPhoto(); }
+            @Override public int fx(int slot) { return photoFx(slot); }
+            @Override public int color(int slot) { return photoColor(slot); }
+            @Override public float opacity(int slot) { return photoOpacity(slot); }
+            @Override public void setStyle(int slot, int fx, int color, float op, boolean save) {
+                photos[slot].setStyle(fx, color, op);
+                if (save) {
+                    prefs.edit().putInt("ph_fx_" + slot, fx).putInt("ph_col_" + slot, color | 0xFF000000)
+                            .putFloat("ph_op_" + slot, op).apply();
+                }
+            }
+        });
+        photoEditor.show();
+    }
+
+    private void loadPhotos() {
+        for (int s = 0; s < photos.length; s++) photos[s].setStyle(photoFx(s), photoColor(s), photoOpacity(s));
+        new Thread(() -> {
+            for (int s = 0; s < photos.length; s++) {
+                java.io.File f = photoFile(s);
+                if (!f.exists()) continue;
+                final Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getPath());
+                final int slot = s;
+                if (bmp != null) ui.post(() -> photos[slot].setPhoto(bmp));
+            }
+        }, "breach-photos").start();
+    }
+
+    /** Lê a foto escolhida, reduz pra no máx. 1000px, corrige a rotação e guarda uma cópia. */
+    private void importPhoto(final int slot, final Uri uri) {
+        Toast.makeText(this, "Carregando imagem…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            Bitmap out = null;
+            try {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    android.graphics.BitmapFactory.decodeStream(in, null, o);
+                }
+                int max = 1000, sample = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= max) sample *= 2;
+                android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+                o2.inSampleSize = sample;
+                Bitmap raw;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    raw = android.graphics.BitmapFactory.decodeStream(in, null, o2);
+                }
+                if (raw == null) throw new Exception("formato");
+                int rot = 0;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in != null) {
+                        android.media.ExifInterface ex = new android.media.ExifInterface(in);
+                        int or = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+                        rot = or == 6 ? 90 : or == 3 ? 180 : or == 8 ? 270 : 0;
+                    }
+                } catch (Exception ignored) {}
+                float sc = Math.min(1f, max / (float) Math.max(raw.getWidth(), raw.getHeight()));
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.postScale(sc, sc);
+                m.postRotate(rot);
+                out = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
+                try (java.io.FileOutputStream fo = new java.io.FileOutputStream(photoFile(slot))) {
+                    out.compress(Bitmap.CompressFormat.JPEG, 92, fo);
+                }
+            } catch (Exception e) {
+                out = null;
+            }
+            final Bitmap fin = out;
+            ui.post(() -> {
+                if (fin == null) {
+                    sfx.play(Sfx.DENY);
+                    Toast.makeText(this, "Não deu pra abrir essa imagem", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                photos[slot].setPhoto(fin);
+                photos[slot].burst();
+                sfx.play(Sfx.GRANT);
+                if (photoEditor != null) photoEditor.refresh();
+            });
+        }, "breach-photo-import").start();
     }
 
     // ───────────────────────── favoritos (quickhacks)
@@ -1198,6 +1368,7 @@ public class MainActivity extends Activity {
             if (level >= 0 && scale > 0) {
                 int pct = level * 100 / scale;
                 hud.setBattery(pct, chg);
+                hp.setBattery(pct, chg);
                 monitor.setBattery(pct, chg);
                 monitor.invalidate();
             }

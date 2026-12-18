@@ -48,6 +48,25 @@ final class ColorEditor {
         new ColorEditor(a, sfx, current).open(cb);
     }
 
+    interface OnPick { void pick(int color); }
+
+    // modo "uma cor só" (usado pela camada das fotos)
+    private boolean single;
+    private OnPick live;
+    private int[] swatches;
+    private String title = "SYS.COLOR";
+
+    /** Rodinha pra escolher UMA cor, com prévia ao vivo e atalhos de cor. */
+    static void pickOne(Activity a, Sfx sfx, int initial, String title, int[] swatches,
+                        OnPick live, OnPick done, Runnable cancel) {
+        ColorEditor e = new ColorEditor(a, sfx, new int[]{initial});
+        e.single = true;
+        e.live = live;
+        e.swatches = swatches;
+        e.title = title;
+        e.open(cols -> done.pick(cols[0]), cancel);
+    }
+
     private ColorEditor(Activity a, Sfx sfx, int[] current) {
         this.act = a;
         this.sfx = sfx;
@@ -67,10 +86,38 @@ final class ColorEditor {
     }
 
     private void open(final OnApply cb) {
+        open(cb, null);
+    }
+
+    private void open(final OnApply cb, final Runnable cancel) {
         LinearLayout v = new LinearLayout(act);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(dp(20), dp(8), dp(20), dp(8));
 
+        if (!single) buildTop(v);
+        buildPicker(v);
+        if (single) buildSwatches(v);
+        else buildPresets(v);
+
+        ScrollView sv = new ScrollView(act);
+        sv.addView(v);
+
+        select(0);
+
+        AlertDialog.Builder bd = new AlertDialog.Builder(act, R.style.Theme_Breach_Dialog)
+                .setTitle(title)
+                .setView(sv)
+                .setPositiveButton("Aplicar", (dlg, w) -> cb.apply(work.clone()))
+                .setNegativeButton("Cancelar", (dlg, w) -> {
+                    sfx.play(Sfx.CLOSE);
+                    if (cancel != null) cancel.run();
+                });
+        if (!single) bd.setNeutralButton("Padrão", (dlg, w) -> cb.apply(Fx.DEFAULTS.clone()));
+        else bd.setOnCancelListener(dlg -> { if (cancel != null) cancel.run(); });
+        bd.show();
+    }
+
+    private void buildTop(LinearLayout v) {
         // ── preview ao vivo
         preview = new PreviewView(act);
         v.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
@@ -93,7 +140,9 @@ final class ColorEditor {
             tabs[i] = t;
         }
         v.addView(tabRow);
+    }
 
+    private void buildPicker(LinearLayout v) {
         // ── rodinha
         wheel = new WheelView(act);
         wheel.listener = (h, s) -> {
@@ -155,7 +204,31 @@ final class ColorEditor {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hl.topMargin = dp(12);
         v.addView(hr, hl);
+    }
 
+    private void buildSwatches(LinearLayout v) {
+        TextView pl = text(10, Fx.TEXT_DIM, true);
+        pl.setText("ATALHOS");
+        pl.setPadding(0, dp(14), 0, dp(6));
+        v.addView(pl);
+        LinearLayout row = new LinearLayout(act);
+        for (int i = 0; i < swatches.length; i++) {
+            final int c = swatches[i];
+            View sw = new View(act);
+            sw.setBackground(new ChamferDrawable(c, 0x55FFFFFF, Math.max(1, dp(1)), dp(5)));
+            sw.setOnClickListener(x -> {
+                sfx.play(Sfx.TAP);
+                work[0] = c | 0xFF000000;
+                select(0);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(30), 1f);
+            lp.rightMargin = i == swatches.length - 1 ? 0 : dp(5);
+            row.addView(sw, lp);
+        }
+        v.addView(row);
+    }
+
+    private void buildPresets(LinearLayout v) {
         // ── temas prontos
         TextView pl = text(10, Fx.TEXT_DIM, true);
         pl.setText("TEMAS PRONTOS");
@@ -182,19 +255,6 @@ final class ColorEditor {
         }
         hs.addView(chips);
         v.addView(hs);
-
-        ScrollView sv = new ScrollView(act);
-        sv.addView(v);
-
-        select(0);
-
-        new AlertDialog.Builder(act, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.COLOR")
-                .setView(sv)
-                .setPositiveButton("Aplicar", (dlg, w) -> cb.apply(work.clone()))
-                .setNeutralButton("Padrão", (dlg, w) -> cb.apply(Fx.DEFAULTS.clone()))
-                .setNegativeButton("Cancelar", (dlg, w) -> sfx.play(Sfx.CLOSE))
-                .show();
     }
 
     private void select(int idx) {
@@ -212,7 +272,11 @@ final class ColorEditor {
         }
         wheel.set(hsv[0], hsv[1], hsv[2], work[sel]);
         bar.set(hsv, work[sel]);
-        preview.invalidate();
+        if (preview != null) preview.invalidate();
+        if (single) {
+            if (live != null) live.pick(work[0]);
+            return;
+        }
         for (int i = 0; i < 4; i++) {
             boolean on = i == sel;
             tabs[i].setBackground(new ChamferDrawable(work[i], on ? Color.WHITE : 0x44FFFFFF,

@@ -160,12 +160,14 @@ final class Widgets {
     // ─────────────────────────────────────────── cabeçalho "cyberdeck"
 
     static final class DeckHeader extends Base {
-        private final Paint tiny, tinyR, mid, line, lineB, solid, faint, bar, onBar;
+        private final Paint tiny, tinyR, mid, line, lineB, solid, faint, bar, onBar, seg;
         private final Path path = new Path();
         private final String model;
+        private final boolean compact;
 
-        DeckHeader(Context c) {
+        DeckHeader(Context c, boolean compact) {
             super(c);
+            this.compact = compact;
             tiny = paint(Fx.MONO_B, 9 * sp, Fx.PRI);
             tinyR = paint(Fx.MONO_B, 9 * sp, Fx.PRI);
             tinyR.setTextAlign(Paint.Align.RIGHT);
@@ -176,14 +178,94 @@ final class Widgets {
             faint = fill(Fx.PRI_FAINT);
             bar = fill(Fx.PRI);
             onBar = paint(Fx.MONO_B, 10 * sp, Fx.ON_PRI);
+            seg = fill(Fx.SEC);
             model = Build.MODEL == null ? "UNKNOWN" : Build.MODEL.toUpperCase(Locale.ROOT);
         }
 
         @Override protected void onMeasure(int ws, int hs) {
-            setMeasuredDimension(MeasureSpec.getSize(ws), Math.round(84 * d));
+            setMeasuredDimension(MeasureSpec.getSize(ws), Math.round((compact ? 124 : 84) * d));
+        }
+
+        /** Versão estreita (meia largura) pra caber do lado da foto. */
+        private void drawCompact(Canvas c) {
+            float w = getWidth(), t = Anim.t();
+            int roll = (int) (t * 2);
+            tiny.setColor(Fx.PRI);
+            c.drawText("BREACH//OS V1.2", 0, 9 * d, tiny);
+            tinyR.setColor(Fx.TEXT_DIM);
+            c.drawText(String.format(Locale.US, "%04d·%04d", hash(roll) % 10000, hash(roll + 1) % 10000), w, 9 * d, tinyR);
+
+            // logo + caixa do modelo
+            float ly = 15 * d, ls = 24 * d;
+            chamfer(path, 0, ly, ls, ly + ls, 5 * d);
+            c.drawPath(path, lineB);
+            for (int i = 0; i < 3; i++) {
+                float bx = 5 * d + i * 5 * d;
+                path.reset();
+                path.moveTo(bx + 3 * d, ly + 5 * d);
+                path.lineTo(bx + 6 * d, ly + 5 * d);
+                path.lineTo(bx + 3 * d, ly + ls - 5 * d);
+                path.lineTo(bx, ly + ls - 5 * d);
+                path.close();
+                c.drawPath(path, solid);
+            }
+            float bx0 = ls + 6 * d;
+            c.drawRect(bx0, ly + 2 * d, w - 1, ly + ls - 2 * d, lineB);
+            c.save();
+            c.clipRect(bx0, ly, w - 2, ly + ls);
+            mid.setTextSize(10 * sp);
+            c.drawText("KIROSHI // " + model, bx0 + 5 * d, ly + ls - 8 * d, mid);
+            c.restore();
+
+            // código de barras
+            barcode(c, 0, 45 * d, w, 63 * d, 1.3f * d, solid, t, 77);
+
+            // barra de varredura
+            float cyc = (t % 9f) / 9f;
+            float prog = cyc < 0.8f ? cyc / 0.8f : 1f;
+            prog = 1f - (1f - prog) * (1f - prog);
+            float sy0 = 69 * d, sy1 = 85 * d;
+            chamfer(path, 0, sy0, w - 1, sy1, 6 * d);
+            c.drawPath(path, faint);
+            c.save();
+            c.clipRect(0, sy0, w * prog, sy1);
+            c.drawPath(path, bar);
+            c.restore();
+            boolean blink = cyc >= 0.8f && ((int) (t * 4)) % 2 == 0;
+            String label = cyc >= 0.8f ? (blink ? "" : "COMPLETE") : "SCANNING";
+            onBar.setColor(prog > 0.45f ? Fx.ON_PRI : Fx.PRI);
+            c.drawText(label, 6 * d, sy1 - 4.5f * d, onBar);
+            onBar.setTextAlign(Paint.Align.RIGHT);
+            onBar.setColor(prog > 0.95f ? Fx.ON_PRI : Fx.PRI);
+            c.drawText(Math.round(prog * 100) + "%", w - 6 * d, sy1 - 4.5f * d, onBar);
+            onBar.setTextAlign(Paint.Align.LEFT);
+
+            tiny.setColor(Fx.TEXT_DIM);
+            c.drawText("ICE: ACTIVE", 0, 96 * d, tiny);
+            c.drawText(Math.round(prog * 1440) + "/1440", w - tiny.measureText(Math.round(prog * 1440) + "/1440"), 96 * d, tiny);
+
+            // sinal: barrinhas pulando tipo equalizador
+            tiny.setColor(Fx.SEC);
+            c.drawText("SIG", 0, 118 * d, tiny);
+            float x = 22 * d, bw = 3 * d, base = 121 * d, maxH = 16 * d;
+            int i = 0;
+            seg.setColor(Fx.SEC);
+            while (x + bw < w) {
+                float v = 0.5f + 0.5f * (float) Math.sin(t * 5 + i * 0.7f) * (float) Math.cos(t * 1.7f + i * 0.31f);
+                float bh = 2 * d + v * maxH;
+                seg.setAlpha(120 + (int) (135 * v));
+                c.drawRect(x, base - bh, x + bw, base, seg);
+                x += bw + 2 * d;
+                i++;
+            }
+            tiny.setColor(Fx.PRI);
         }
 
         @Override protected void onDraw(Canvas c) {
+            if (compact) {
+                drawCompact(c);
+                return;
+            }
             float w = getWidth(), t = Anim.t();
             float top = 1, boxB = 46 * d;
 
@@ -210,7 +292,7 @@ final class Widgets {
             int roll = (int) (t * 2);
             String nums = String.format(Locale.US, "%03d : %04d %04d %04d",
                     hash(roll) % 1000, hash(roll + 1) % 10000, hash(roll + 2) % 10000, hash(roll + 3) % 10000);
-            c.drawText("BREACH//OS V1.1  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
+            c.drawText("BREACH//OS V1.2  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
 
             // caixa do modelo
             float bx0 = lx + ls + 8 * d, bx1 = w * 0.56f, by0 = 19 * d, by1 = 39 * d;
@@ -263,6 +345,7 @@ final class Widgets {
         private boolean charging;
         private float ram = 0.5f;
         private long ramAt;
+        private boolean compact;
 
         private static final String[] MSGS = {
                 "ICE PROTOCOL: ACTIVE",
@@ -296,8 +379,34 @@ final class Widgets {
         }
 
         void setBattery(int level, boolean chg) {
+            boolean wasLow = isLow();
             battery = level;
             charging = chg;
+            if (compact && wasLow != isLow()) requestLayout();
+        }
+
+        private boolean isLow() { return battery >= 0 && battery <= 20 && !charging; }
+
+        /** Compacto: só anéis + status + memória (a chuva de binário dá lugar à foto). */
+        void setCompact(boolean c) {
+            compact = c;
+            requestLayout();
+        }
+
+        private float radius(float w, float h) {
+            return compact ? Math.min(w * 0.30f, 70 * d) : Math.min(w * 0.30f, h * 0.20f);
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            if (!compact) {
+                super.onMeasure(ws, hs);
+                return;
+            }
+            float w = MeasureSpec.getSize(ws);
+            float R = radius(w, 0);
+            float cy = 24 * d + R + 4 * d;
+            float sy = cy + R + 20 * d + (isLow() ? 26 * d : 0);
+            setMeasuredDimension((int) w, Math.round(sy + 14 * d + 14 * d + 10 * d));
         }
 
         private void updateRam() {
@@ -335,7 +444,7 @@ final class Widgets {
             bin.setTextAlign(Paint.Align.LEFT);
 
             // anéis giratórios com a bateria no meio
-            float R = Math.min(w * 0.30f, h * 0.20f);
+            float R = radius(w, h);
             float cx = w * 0.40f, cy = 24 * d + R + 4 * d;
             boolean low = battery >= 0 && battery <= 20 && !charging;
             int accent = low ? Fx.ALERT : Fx.PRI;
@@ -409,6 +518,7 @@ final class Widgets {
             float sweep = mx0 + ((t * 0.6f) % 1f) * (mx1 - mx0);
             c.drawRect(sweep, my0 + 1, sweep + 3 * d, my1 - 1, faint);
 
+            if (compact) return;
             // chuva de binário embaixo
             float by = my1 + 16 * d;
             int line0 = (int) (t * 4);
@@ -648,6 +758,88 @@ final class Widgets {
             path.lineTo(w - 4 * d, 15 * d);
             path.close();
             c.drawPath(path, triP);
+        }
+    }
+
+    // ─────────────────────────────────────────── barra de HP (= bateria)
+
+    static final class HpBar extends Base {
+        private int value = -1;
+        private boolean charging;
+        private float ghost = -1;
+        private long lastMs;
+        private final Paint tab, tabTxt, frame, seg, num, tiny;
+        private final Path path = new Path();
+        private static final int N = 20;
+
+        HpBar(Context c) {
+            super(c);
+            tab = fill(Fx.PRI);
+            tabTxt = paint(Fx.MONO_B, 11 * sp, Fx.ON_PRI);
+            frame = stroke(Math.max(1, d), Fx.PRI_DIM);
+            seg = fill(Fx.PRI);
+            num = paint(Fx.MONO_B, 12 * sp, Fx.PRI);
+            num.setTextAlign(Paint.Align.RIGHT);
+            tiny = paint(Fx.MONO_B, 7.5f * sp, Fx.TEXT_DIM);
+            tiny.setTextAlign(Paint.Align.RIGHT);
+        }
+
+        void setBattery(int v, boolean chg) {
+            if (value >= 0 && v < value) ghost = Math.max(ghost, value); // "dano" que vai sumindo
+            value = v;
+            charging = chg;
+            invalidate();
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            setMeasuredDimension(MeasureSpec.getSize(ws), Math.round(26 * d));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), t = Anim.t();
+            long now = SystemClock.uptimeMillis();
+            float dt = lastMs == 0 ? 0 : Math.min(0.2f, (now - lastMs) / 1000f);
+            lastMs = now;
+            if (ghost > value) ghost = Math.max(value, ghost - dt * 12f);
+
+            boolean low = value >= 0 && value <= 20 && !charging;
+            boolean blinkOff = low && ((int) (t * 3)) % 2 == 1;
+            int col = charging ? Fx.SEC : (low ? Fx.ALERT : Fx.PRI);
+
+            // aba "HP"
+            float tw = 30 * d;
+            chamfer(path, 0, 2 * d, tw, h - 2 * d, 6 * d);
+            tab.setColor(col);
+            c.drawPath(path, tab);
+            tabTxt.setColor(Fx.luma(col) > 0.55f ? 0xFF0A0A0A : 0xFFFFFFFF);
+            c.drawText("HP", 7 * d, h / 2f + 4 * sp, tabTxt);
+
+            // barra segmentada
+            float x0 = tw + 4 * d, x1 = w - 46 * d, y0 = 4 * d, y1 = h - 4 * d;
+            chamfer(path, x0, y0, x1, y1, 5 * d);
+            c.drawPath(path, frame);
+            float gap = 1.5f * d;
+            float sw = (x1 - x0 - 6 * d - gap * (N - 1)) / N;
+            int filled = value < 0 ? 0 : (value + 4) / 5;
+            int ghostN = ghost < 0 ? 0 : (int) Math.ceil(ghost / 5f);
+            for (int i = 0; i < N; i++) {
+                float sx = x0 + 3 * d + i * (sw + gap);
+                if (i < filled) {
+                    seg.setColor(col);
+                    if (charging) seg.setAlpha((int) (150 + 105 * (0.5f + 0.5f * Math.sin(t * 6 - i * 0.6f))));
+                    else if (blinkOff) seg.setAlpha(90);
+                } else if (i < ghostN) {
+                    seg.setColor(Fx.alpha(Fx.ALERT, 0x99));
+                } else {
+                    seg.setColor(Fx.PRI_FAINT);
+                }
+                c.drawRect(sx, y0 + 3 * d, sx + sw, y1 - 3 * d, seg);
+            }
+
+            // número
+            num.setColor(col);
+            c.drawText(value < 0 ? "---" : String.format(Locale.US, "%03d", value), w - 2 * d, h / 2f + 1 * d, num);
+            c.drawText(charging ? "+REGEN" : "/100", w - 2 * d, h - 1 * d, tiny);
         }
     }
 }
