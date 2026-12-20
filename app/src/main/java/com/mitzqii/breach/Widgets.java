@@ -191,7 +191,7 @@ final class Widgets {
             float w = getWidth(), t = Anim.t();
             int roll = (int) (t * 2);
             tiny.setColor(Fx.PRI);
-            c.drawText("BREACH//OS V1.2", 0, 9 * d, tiny);
+            c.drawText("BREACH//OS V1.3", 0, 9 * d, tiny);
             tinyR.setColor(Fx.TEXT_DIM);
             c.drawText(String.format(Locale.US, "%04d·%04d", hash(roll) % 10000, hash(roll + 1) % 10000), w, 9 * d, tinyR);
 
@@ -292,7 +292,7 @@ final class Widgets {
             int roll = (int) (t * 2);
             String nums = String.format(Locale.US, "%03d : %04d %04d %04d",
                     hash(roll) % 1000, hash(roll + 1) % 10000, hash(roll + 2) % 10000, hash(roll + 3) % 10000);
-            c.drawText("BREACH//OS V1.2  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
+            c.drawText("BREACH//OS V1.3  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
 
             // caixa do modelo
             float bx0 = lx + ls + 8 * d, bx1 = w * 0.56f, by0 = 19 * d, by1 = 39 * d;
@@ -346,6 +346,17 @@ final class Widgets {
         private float ram = 0.5f;
         private long ramAt;
         private boolean compact;
+        private android.graphics.Bitmap sigil;
+        private float spin = 120f;
+        private final Paint sigilP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF sigilR = new RectF();
+
+        /** Emblema que gira no centro dos anéis (null = volta a mostrar a bateria). */
+        void setSigil(android.graphics.Bitmap b, float degPerSec) {
+            sigil = b;
+            spin = degPerSec;
+            invalidate();
+        }
 
         private static final String[] MSGS = {
                 "ICE PROTOCOL: ACTIVE",
@@ -459,6 +470,17 @@ final class Widgets {
             c.rotate(t * 25f, cx, cy);
             c.drawCircle(cx, cy, R, dash);
             c.restore();
+            if (sigil != null) {
+                // emblema girando, encaixado dentro do anel tracejado
+                float sr = R * 0.93f;
+                float sc = Math.min(2 * sr / sigil.getWidth(), 2 * sr / sigil.getHeight());
+                float hw = sigil.getWidth() * sc / 2f, hh = sigil.getHeight() * sc / 2f;
+                sigilR.set(cx - hw, cy - hh, cx + hw, cy + hh);
+                c.save();
+                c.rotate(t * spin, cx, cy);
+                c.drawBitmap(sigil, null, sigilR, sigilP);
+                c.restore();
+            } else {
             ringB.setColor(accent);
             oval.set(cx - R * 0.78f, cy - R * 0.78f, cx + R * 0.78f, cy + R * 0.78f);
             float base = -t * 60f;
@@ -475,6 +497,7 @@ final class Widgets {
             c.drawText(battery < 0 ? "--" : String.valueOf(battery), cx, cy + big.getTextSize() * 0.32f, big);
             smallC.setColor(charging ? Fx.SEC : Fx.TEXT_DIM);
             c.drawText(charging ? "CHARGING" : "PWR.CELL %", cx, cy + R * 0.42f, smallC);
+            }
 
             // linha de status
             float sy = cy + R + 20 * d;

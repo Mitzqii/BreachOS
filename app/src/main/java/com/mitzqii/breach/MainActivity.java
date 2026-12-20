@@ -80,6 +80,9 @@ public class MainActivity extends Activity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int REQ_SOUND = 700;
     private static final int REQ_PHOTO = 800;
+    private static final int REQ_SIGIL = 900;
+    private static final String[] SPIN_NAMES = {"LENTO", "MÉDIO", "RÁPIDO"};
+    private static final float[] SPIN_DEG = {45f, 120f, 320f};
 
     // Configurações (botão CFG ou segurar o relógio)
     private static final String[] PREF_KEYS = {"anim", "neon", "breach", "kbd", "scan", "sfx"};
@@ -214,6 +217,7 @@ public class MainActivity extends Activity {
         applyPrefs();
         loadApps();
         loadPhotos();
+        loadSigils();
     }
 
     @Override protected void onResume() {
@@ -962,16 +966,18 @@ public class MainActivity extends Activity {
                 "Efeitos e animações",
                 "Cores // SYS.COLOR",
                 "Fotos // IMG.FEED",
+                "Emblemas // SIGIL",
                 "Sons // SYS.AUDIO",
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.2")
+                .setTitle("SYS.MENU // BREACH//OS v1.3")
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) showSettings();
                     else if (which == 1) showColors();
                     else if (which == 2) showPhotos();
-                    else if (which == 3) showAudio();
+                    else if (which == 3) showSigils();
+                    else if (which == 4) showAudio();
                     else {
                         try {
                             startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -1086,6 +1092,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req >= REQ_SIGIL && req < REQ_SIGIL + 2) {
+            if (res == RESULT_OK && data != null && data.getData() != null) importSigil(req - REQ_SIGIL, data.getData());
+            return;
+        }
         if (req >= REQ_PHOTO && req < REQ_PHOTO + photos.length) {
             if (res == RESULT_OK && data != null && data.getData() != null) importPhoto(req - REQ_PHOTO, data.getData());
             return;
@@ -1260,6 +1270,121 @@ public class MainActivity extends Activity {
                 if (photoEditor != null) photoEditor.refresh();
             });
         }, "breach-photo-import").start();
+    }
+
+
+    // ───────────────────────── emblemas (SIGIL): 01 parado ao lado do relógio, 02 girando no monitor
+
+    private java.io.File sigilFile(int s) { return new java.io.File(getFilesDir(), "sigil_" + s + ".png"); }
+
+    private int sigilSpin() { return prefs.getInt("sigil_spin", 1); }
+
+    private void loadSigils() {
+        new Thread(() -> {
+            final Bitmap[] b = new Bitmap[2];
+            for (int s = 0; s < 2; s++) {
+                java.io.File f = sigilFile(s);
+                if (f.exists()) b[s] = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            }
+            ui.post(() -> {
+                hud.setSigil(b[0]);
+                monitor.setSigil(b[1], SPIN_DEG[sigilSpin()]);
+            });
+        }, "breach-sigils").start();
+    }
+
+    private void pickSigil(int slot) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, REQ_SIGIL + slot);
+        } catch (Exception e) {
+            Toast.makeText(this, "Nenhum seletor de imagens encontrado", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Lê a imagem, reduz pra no máx. 512px e guarda em PNG (mantém o fundo transparente). */
+    private void importSigil(final int slot, final Uri uri) {
+        new Thread(() -> {
+            Bitmap out = null;
+            try {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    android.graphics.BitmapFactory.decodeStream(in, null, o);
+                }
+                int max = 512, sample = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= max) sample *= 2;
+                android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+                o2.inSampleSize = sample;
+                Bitmap raw;
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    raw = android.graphics.BitmapFactory.decodeStream(in, null, o2);
+                }
+                if (raw == null) throw new Exception("formato");
+                float sc = Math.min(1f, max / (float) Math.max(raw.getWidth(), raw.getHeight()));
+                out = sc < 1f ? Bitmap.createScaledBitmap(raw, Math.round(raw.getWidth() * sc),
+                        Math.round(raw.getHeight() * sc), true) : raw;
+                try (java.io.FileOutputStream fo = new java.io.FileOutputStream(sigilFile(slot))) {
+                    out.compress(Bitmap.CompressFormat.PNG, 100, fo);
+                }
+            } catch (Exception e) {
+                out = null;
+            }
+            final Bitmap fin = out;
+            ui.post(() -> {
+                if (fin == null) {
+                    sfx.play(Sfx.DENY);
+                    Toast.makeText(this, "Não deu pra abrir essa imagem", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (slot == 0) hud.setSigil(fin);
+                else monitor.setSigil(fin, SPIN_DEG[sigilSpin()]);
+                hud.glitch();
+                sfx.play(Sfx.GRANT);
+            });
+        }, "breach-sigil-import").start();
+    }
+
+    private void showSigils() {
+        sfx.play(Sfx.MENU);
+        String[] items = {
+                "01 // RELÓGIO (parado + scanline): escolher imagem…",
+                "01 // RELÓGIO: remover",
+                "02 // MONITOR (girando): escolher imagem…",
+                "02 // MONITOR: remover (volta a bateria)",
+                "02 // velocidade do giro: " + SPIN_NAMES[sigilSpin()],
+        };
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("SIGIL // EMBLEMAS")
+                .setItems(items, (dlg, which) -> {
+                    switch (which) {
+                        case 0: pickSigil(0); break;
+                        case 2: pickSigil(1); break;
+                        case 1:
+                        case 3: {
+                            int slot = which == 1 ? 0 : 1;
+                            //noinspection ResultOfMethodCallIgnored
+                            sigilFile(slot).delete();
+                            if (slot == 0) hud.setSigil(null);
+                            else monitor.setSigil(null, 0);
+                            sfx.play(Sfx.DENY);
+                            break;
+                        }
+                        default:
+                            new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                                    .setTitle("VELOCIDADE DO GIRO")
+                                    .setSingleChoiceItems(SPIN_NAMES, sigilSpin(), (d2, w2) -> {
+                                        prefs.edit().putInt("sigil_spin", w2).apply();
+                                        sfx.play(Sfx.TAP);
+                                        d2.dismiss();
+                                        loadSigils();
+                                    })
+                                    .show();
+                    }
+                })
+                .show();
     }
 
     // ───────────────────────── favoritos (quickhacks)

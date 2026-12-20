@@ -7,7 +7,7 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   (ou manualmente em Actions → Build APK → Run workflow). O APK sai em *Artifacts* → `BreachOS-apk`.
 - **Android Studio:** File → Open → pasta `BreachOS` → Build → Build APK(s).
 
-## Usar (v1.2)
+## Usar (v1.3)
 1. Instale o APK e aperte Home → escolha **BREACH//OS** → "Sempre".
 2. **Gavetas** (coluna da direita): QUICKHACKS, COMMS, MEDIA, NETRUN, ARCADE e NAV. Os apps são separados
    automaticamente; segure um app → "Mover para gaveta…" pra corrigir. **ACCESS ALL** (ou deslizar ↑) abre a lista completa.
@@ -20,7 +20,10 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
 8. **IMG.FEED (v1.2)**: dois porta-retratos — 01 no topo (com a barra de **HP** = bateria embaixo) e 02 no
    monitor. Toque num quadro vazio pra escolher a foto; toque numa foto = glitch; segure = menu. No menu
    (CFG → Fotos) dá pra trocar o efeito da camada (GLITCH, CRT, GAME BOY, LIMPO), a cor e a opacidade.
-9. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
+9. **SIGIL (v1.3)**: CFG → Emblemas. Emblema 01 fica parado ao lado do relógio, com scanline;
+   emblema 02 gira no centro do monitor (lento/médio/rápido). As imagens vêm do celular; PNG com fundo
+   transparente fica melhor. Sem emblema 02, o centro volta a mostrar a bateria.
+10. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
 
 ## Observação
 A partir da v1.2.1 o APK é assinado com uma chave fixa (`app/hexcore.keystore`, a mesma do HexCore).

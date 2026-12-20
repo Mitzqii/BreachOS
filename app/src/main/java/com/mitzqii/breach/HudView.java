@@ -27,6 +27,10 @@ final class HudView extends View {
 
     private String time = "--:--", sec = "--", date = "", stats = "";
     private final String[] hexCol = new String[4];
+    private android.graphics.Bitmap sigil;
+    private final Paint sigilP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint scanP = new Paint();
+    private final android.graphics.RectF sigilR = new android.graphics.RectF();
     private int battery = -1;
     private boolean charging;
     private int glitch;
@@ -82,6 +86,15 @@ final class HudView extends View {
         yStats = yDate + 17 * d;
         totalH = yStats + 6 * d;
 
+        int period = Math.max(3, Math.round(3 * d));
+        android.graphics.Bitmap sb = android.graphics.Bitmap.createBitmap(1, period, android.graphics.Bitmap.Config.ARGB_8888);
+        sb.setPixel(0, 0, 0x99000000);
+        sb.setPixel(0, 1, 0x40000000);
+        scanP.setShader(new android.graphics.BitmapShader(sb,
+                android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT));
+        // linhas só onde o emblema tem pixel (o fundo transparente continua limpo)
+        scanP.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP));
+
         setClickable(true);
         setHapticFeedbackEnabled(true);
         update();
@@ -104,6 +117,12 @@ final class HudView extends View {
     void setBattery(int level, boolean isCharging) {
         battery = level;
         charging = isCharging;
+        invalidate();
+    }
+
+    /** Emblema estático com scanline entre o relógio e a coluna de hex (null = sem emblema). */
+    void setSigil(android.graphics.Bitmap b) {
+        sigil = b;
         invalidate();
     }
 
@@ -139,6 +158,21 @@ final class HudView extends View {
         }
         if (Fx.RND.nextInt(14) == 0) glitch = 4;
         invalidate();
+    }
+
+    private void drawSigil(Canvas c, int w, float cw) {
+        float left = Math.max(cw + Math.max(secs.measureText(":00"), dim.measureText("SYS.TIME")) + 12 * d, w * 0.52f);
+        float right = w - dimR.measureText("0x0000") - 8 * d;
+        float top = yLine + 8 * d, bottom = yStats + 2 * d;
+        if (right - left < 24 * d) return;
+        float sc = Math.min((right - left) / sigil.getWidth(), (bottom - top) / sigil.getHeight());
+        float sw = sigil.getWidth() * sc, sh = sigil.getHeight() * sc;
+        float x = left + (right - left - sw) / 2f, y = top + (bottom - top - sh) / 2f;
+        sigilR.set(x, y, x + sw, y + sh);
+        int layer = c.saveLayer(sigilR, null);
+        c.drawBitmap(sigil, null, sigilR, sigilP);
+        c.drawRect(sigilR, scanP);
+        c.restoreToCount(layer);
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -210,6 +244,8 @@ final class HudView extends View {
         float cw = clock.measureText(time);
         c.drawText(":" + sec, cw + 4 * d, yClock, secs);
         c.drawText("SYS.TIME", cw + 6 * d, yClock - capH + 9 * d, dim);
+
+        if (sigil != null) drawSigil(c, w, cw);
 
         // ── data e status
         c.drawText(date, 0, yDate, dateP);
