@@ -6,6 +6,9 @@
     <!-- Deslizar pra baixo abre a gaveta de notificações -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
+    <!-- Enxergar todos os apps instalados (app pessoal, fora da Play Store) -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <!-- Pra enxergar os apps instalados (Android 11+) -->
     <queries>
         <intent>

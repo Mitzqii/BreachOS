@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
         hud.setRunning(true);
         hud.glitch();
         if (!drawerOpen) Anim.start();
+        if (lastLoadAt != 0 && android.os.SystemClock.elapsedRealtime() - lastLoadAt > 45_000) loadApps();
         if (!batteryRegistered) {
             Intent sticky = registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             batteryRegistered = true;
@@ -1422,8 +1423,15 @@ public class MainActivity extends Activity {
         Bitmap icon;
     }
 
+    // Depois de reiniciar, o sistema às vezes entrega só os apps de fábrica por alguns segundos.
+    // Por isso: recarrega ao voltar pra tela inicial e tenta de novo se a lista vier "magra".
+    private long lastLoadAt;
+    private int loadRetries;
+    private int loadGen;
+
     private void loadApps() {
         final String self = getPackageName();
+        final int gen = ++loadGen;
         new Thread(() -> {
             List<AppEntry> out = new ArrayList<>();
             for (UserHandle u : launcherApps.getProfiles()) {
@@ -1447,6 +1455,18 @@ public class MainActivity extends Activity {
             col.setStrength(Collator.PRIMARY);
             out.sort((x, y) -> col.compare(x.label, y.label));
             ui.post(() -> {
+                if (gen != loadGen) return; // chegou uma leitura mais nova, ignora esta
+                lastLoadAt = android.os.SystemClock.elapsedRealtime();
+                int known = prefs.getInt("app_count", 0);
+                boolean thin = out.size() < Math.max(20, known * 0.7f);
+                if (thin && loadRetries < 8) {
+                    loadRetries++;
+                    ui.removeCallbacks(reload);
+                    ui.postDelayed(reload, 3000L * loadRetries);
+                } else {
+                    loadRetries = 0;
+                    if (out.size() > known || !thin) prefs.edit().putInt("app_count", out.size()).apply();
+                }
                 allApps.clear();
                 allApps.addAll(out);
                 byKey.clear();
