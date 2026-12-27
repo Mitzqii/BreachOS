@@ -101,6 +101,8 @@ public class MainActivity extends Activity {
     static final int G_QUICK = Drawers.QUICK, G_COMMS = Drawers.COMMS, G_MEDIA = Drawers.MEDIA,
             G_NETRUN = Drawers.NETRUN, G_ARCADE = Drawers.ARCADE, G_NAV = Drawers.NAV;
     private static final int VISIBLE_DRAWERS = 6;
+    /** v1.5.1: alturas (dp) da janelinha da Sexta e da foto 01 em cima das gavetas. */
+    private static final int SEXTA_H = 276, PHOTO1_H = 156;
     /** Valor salvo em "grp:app" quando o app foi tirado de todas as gavetas. */
     private static final int NO_DRAWER = -2;
     private Drawers drawers;
@@ -313,7 +315,8 @@ public class MainActivity extends Activity {
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(dp(20), dp(6), dp(14), dp(10));
 
-        if (prefs.getBoolean("sexta", true)) addSextaTop(v);
+        LinearLayout sextaRight = null;
+        if (prefs.getBoolean("sexta", true)) sextaRight = buildSextaRight();
         else addClassicTop(v);
 
         // monitor + coluna de gavetas
@@ -373,10 +376,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(MATCH, dp(54));
         al.topMargin = dp(5);
         column.addView(all, al);
-        split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
+        if (sextaRight != null) {
+            // colunas independentes: a foto 01 pode crescer sem mexer na janelinha
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(MATCH, dp(SEXTA_H));
+            sl.bottomMargin = dp(6);
+            monCol.addView(sexta, 0, sl);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
+            dl.topMargin = dp(6);
+            sextaRight.addView(column, dl);
+            split.addView(sextaRight, new LinearLayout.LayoutParams(dp(152), MATCH));
+        } else {
+            split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
+        }
 
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
-        spl.topMargin = dp(6);
+        spl.topMargin = sextaRight != null ? 0 : dp(6);
         v.addView(split, spl);
 
         terminal = new Widgets.TerminalView(this);
@@ -395,21 +409,16 @@ public class MainActivity extends Activity {
     }
 
     /** v1.5: [janelinha da Sexta]  |  [foto 01 + HP + relógio + CFG] */
-    private void addSextaTop(LinearLayout v) {
-        LinearLayout topBlock = new LinearLayout(this);
+    private LinearLayout buildSextaRight() {
         sexta = new SextaView(this, ok -> sfx.play(ok ? Sfx.TAP : Sfx.DENY));
         sexta.setOnLongClickListener(x -> {
             showSexta();
             return true;
         });
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, MATCH, 1f);
-        sl.rightMargin = dp(8);
-        topBlock.addView(sexta, sl);
-
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         photos[0] = makePhoto(0, "IMG.FEED // 01");
-        right.addView(photos[0], new LinearLayout.LayoutParams(MATCH, dp(116)));
+        right.addView(photos[0], new LinearLayout.LayoutParams(MATCH, dp(PHOTO1_H)));
         hp = new Widgets.HpBar(this);
         LinearLayout.LayoutParams hpl = new LinearLayout.LayoutParams(MATCH, WRAP);
         hpl.topMargin = dp(5);
@@ -422,8 +431,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cb = new LinearLayout.LayoutParams(MATCH, WRAP);
         cb.topMargin = dp(8);
         right.addView(clockBox, cb);
-        topBlock.addView(right, new LinearLayout.LayoutParams(dp(152), WRAP));
-        v.addView(topBlock, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return right;
     }
 
     private TextView makeCfg() {
@@ -843,11 +851,13 @@ public class MainActivity extends Activity {
         int[] rootLoc = new int[2], splitLoc = new int[2], colLoc = new int[2];
         root.getLocationInWindow(rootLoc);
         split.getLocationInWindow(splitLoc);
+        int splitBottom = splitLoc[1] + split.getHeight();
+        if (sexta != null) monitor.getLocationInWindow(splitLoc); // não cobre a janelinha
         column.getLocationInWindow(colLoc);
         int left = dp(18);
         int top = splitLoc[1] - rootLoc[1] - dp(4);
         int right = colLoc[0] - rootLoc[0] - dp(6);
-        int height = split.getHeight() + dp(8);
+        int height = splitBottom - splitLoc[1] + dp(8);
 
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) gScrim.getLayoutParams();
         sl.width = right;
