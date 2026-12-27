@@ -18,6 +18,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Testa a Sexta
+        run: |
+          S=app/src/main/java/com/mitzqii/breach
+          javac -encoding UTF-8 -d /tmp/t $S/{Modelo,Sexta,Tela,SextaVida,SextaCenario,SextaCena}.java teste/com/mitzqii/breach/TesteSexta.java
+          java -Djava.awt.headless=true -cp /tmp/t com.mitzqii.breach.TesteSexta app/src/main/assets/sexta
+
       - name: Build release APK
         run: |
           chmod +x gradlew

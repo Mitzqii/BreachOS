@@ -21,6 +21,8 @@ import java.util.Locale;
 final class HudView extends View {
     /** v1.2: a bateria virou a barra de HP, então a linha de cima (SYS.CLOCK + PWR) some. */
     static final boolean COMPACT = true;
+    /** v1.5: versão da coluna da direita, ao lado da janelinha da Sexta (sem emblema nem hex). */
+    private final boolean narrow;
     private final float d;
     private final Paint small, smallR, clock, ghost, secs, dateP, dim, dimR, line, seg, bgP;
     private final float yTop, yLine, yClock, yDate, yStats, totalH, capH;
@@ -49,8 +51,9 @@ final class HudView extends View {
         }
     };
 
-    HudView(Context c) {
+    HudView(Context c, boolean narrow) {
         super(c);
+        this.narrow = narrow;
         d = c.getResources().getDisplayMetrics().density;
         float sp = c.getResources().getDisplayMetrics().scaledDensity;
 
@@ -62,7 +65,7 @@ final class HudView extends View {
         clock.setLetterSpacing(-0.04f);
         ghost = paint(Fx.MONO_B, 58 * sp, Fx.SEC);
         ghost.setLetterSpacing(-0.04f);
-        secs = paint(Fx.MONO_B, 18 * sp, Fx.SEC);
+        secs = paint(Fx.MONO_B, (narrow ? 13 : 18) * sp, Fx.SEC);
         dateP = paint(Fx.MONO_B, 14 * sp, Fx.PRI);
         dateP.setLetterSpacing(0.08f);
         dim = paint(Fx.MONO, 11 * sp, Fx.SEC_DIM);
@@ -84,7 +87,7 @@ final class HudView extends View {
         yClock = yLine + 20 * d + capH;
         yDate = yClock + 22 * d;
         yStats = yDate + 17 * d;
-        totalH = yStats + 6 * d;
+        totalH = yStats + (narrow ? 17 : 0) * d + 6 * d;
 
         int period = Math.max(3, Math.round(3 * d));
         android.graphics.Bitmap sb = android.graphics.Bitmap.createBitmap(1, period, android.graphics.Bitmap.Config.ARGB_8888);
@@ -208,11 +211,46 @@ final class HudView extends View {
         }
     }
 
+    /** Relógio encolhido até caber na coluna; status quebrado em duas linhas (a de baixo deixa lugar pro CFG). */
+    private void drawNarrow(Canvas c, int w) {
+        float cw = clock.measureText(time), room = w - secs.measureText(":00") - 4 * d, k = Math.min(1f, room / cw);
+        c.save();
+        c.scale(k, k, 0, yClock);
+        if (glitch > 0) {
+            ghost.setColor(Fx.SEC);
+            ghost.setAlpha(170);
+            c.drawText(time, -3 * d, yClock, ghost);
+            ghost.setColor(Fx.ALERT);
+            ghost.setAlpha(170);
+            c.drawText(time, 3 * d, yClock, ghost);
+        }
+        c.drawText(time, 0, yClock, clock);
+        c.restore();
+        c.drawText(":" + sec, cw * k + 2 * d, yClock, secs);
+        float dw = dateP.measureText(date), dk = Math.min(1f, w / dw);
+        c.save();
+        c.scale(dk, dk, 0, yDate);
+        c.drawText(date, 0, yDate, dateP);
+        c.restore();
+        int cut = stats.indexOf("  ·  ");
+        c.drawText(cut < 0 ? stats : stats.substring(0, cut), 0, yStats, dim);
+        if (cut >= 0) c.drawText(stats.substring(cut + 5).replace("  ·  NET OK", ""), 0, yStats + 16 * d, dim);
+        if (glitch > 0) {
+            glitch--;
+            postInvalidateDelayed(55);
+        }
+    }
+
     private void drawRest(Canvas c, int w) {
         c.drawLine(0, yLine, w, yLine, line);
         seg.setColor(Fx.PRI);
         c.drawRect(0, yLine - 1.5f * d, 28 * d, yLine + 1.5f * d, seg);
         c.drawRect(w - 6 * d, yLine, w, yLine + 6 * d, seg);
+
+        if (narrow) {
+            drawNarrow(c, w);
+            return;
+        }
 
         // ── coluna de hex decorativa à direita
         float hy = yLine + 18 * d;
