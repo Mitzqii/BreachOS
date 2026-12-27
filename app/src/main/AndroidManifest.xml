@@ -46,6 +46,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Minigames da Sexta -->
+        <activity
+            android:name=".SextaJogo"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait" />
+
         <!-- A Sexta em tela cheia (papel de parede animado) -->
         <service
             android:name=".SextaWallpaper"

@@ -30,7 +30,8 @@ final class SextaPalco implements SensorEventListener {
 
     private static Handler fio;
     private static SextaVida vida;
-    private static Modelo modelo;
+    private static final Modelo[] modelos = new Modelo[4];
+    private static int[][] tex, caras; private static final int[] texW = new int[9]; private static int caraW;
     private static boolean falhou;
 
     static synchronized Handler fio() {
@@ -44,27 +45,32 @@ final class SextaPalco implements SensorEventListener {
     }
     private static void salvar(Context c) { if (vida != null) c.getSharedPreferences("sexta", 0).edit().putString("vida", vida.salvar()).apply(); }
 
-    private static Modelo modelo(Context c) {
-        if (modelo != null || falhou) return modelo;
-        try {
-            BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; o.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            int[][] tex = new int[9][], cara = new int[8][]; int[] tw = new int[9]; int cw = 0;
-            for (int i = 0; i < 9 + 8; i++) {
-                Bitmap b; try (InputStream s = c.getAssets().open("sexta/" + (i < 9 ? "p" + i : "e" + (i - 9)) + ".png")) { b = BitmapFactory.decodeStream(s, null, o); }
-                int[] px = new int[b.getWidth() * b.getHeight()]; b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
-                if (i < 9) { tex[i] = px; tw[i] = b.getWidth(); } else { cara[i - 9] = px; cw = b.getWidth(); }
-                b.recycle();
-            }
-            ByteArrayOutputStream m = new ByteArrayOutputStream(320_000);
-            try (InputStream s = c.getAssets().open("sexta/sexta.txt")) { byte[] q = new byte[16384]; int n; while ((n = s.read(q)) > 0) m.write(q, 0, n); }
-            modelo = new Modelo(m.toString("UTF-8"), tex, tw, cara, cw);
-        } catch (Exception | OutOfMemoryError e) { falhou = true; Log.e("sexta", "nao carregou", e); }
-        return modelo;
+    /** Mexe na vida dela na thread certa e salva. */
+    static void muda(Context c, java.util.function.Consumer<SextaVida> f) { Context a = c.getApplicationContext(); fio().post(() -> { f.accept(vida(a)); salvar(a); }); }
+
+    private static int[] imagem(Context c, String nome, int[] larg) throws java.io.IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; o.inPreferredConfig = Bitmap.Config.ARGB_8888; Bitmap b;
+        try (InputStream s = c.getAssets().open("sexta/" + nome + ".png")) { b = BitmapFactory.decodeStream(s, null, o); }
+        int[] px = new int[b.getWidth() * b.getHeight()]; b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight()); larg[0] = b.getWidth(); b.recycle(); return px;
     }
+    /** Modelo com o look k (0 = uniforme). Se um look não abrir, usa o uniforme. Só na thread da Sexta. */
+    private static Modelo modelo(Context c, int k) {
+        if (falhou) return null; if (modelos[k] != null) return modelos[k];
+        try {
+            int[] l = new int[1];
+            if (tex == null) { int[][] t = new int[9][], r = new int[8][]; for (int i = 0; i < 9; i++) { t[i] = imagem(c, "p" + i, l); texW[i] = l[0]; } for (int i = 0; i < 8; i++) { r[i] = imagem(c, "e" + i, l); caraW = l[0]; } caras = r; tex = t; }
+            int[][] t = java.util.Arrays.copyOf(tex, 10); int[] w = java.util.Arrays.copyOf(texW, 10); if (k > 0) { t[9] = imagem(c, "r" + k, l); w[9] = l[0]; }
+            ByteArrayOutputStream m = new ByteArrayOutputStream(320_000);
+            try (InputStream s = c.getAssets().open("sexta/" + (k == 0 ? "sexta" : "s" + k) + ".txt")) { byte[] q = new byte[16384]; int n; while ((n = s.read(q)) > 0) m.write(q, 0, n); }
+            return modelos[k] = new Modelo(m.toString("UTF-8"), t, w, caras, caraW);
+        } catch (Exception | OutOfMemoryError e) { Log.e("sexta", "look " + k, e); if (k == 0) { falhou = true; return null; } return modelos[k] = modelo(c, 0); }
+    }
+    /** Pra usar em outra thread (minigames). */
+    static Modelo copia(Context c, int k) { Modelo m = modelo(c.getApplicationContext(), k); return m == null ? null : m.copia(); }
 
     private final Context ctx; private final boolean janela; private final Saida saida;
     private final SensorManager sm; private final KeyguardManager km; private final Calendar cal = Calendar.getInstance();
-    private SextaCena cena; private boolean ligado, morto; private int larg, alt; private long ultimo, ultimoSave, ultimoTranco; private int trancos; private float ix, iy;
+    private SextaCena cena; private boolean ligado, morto; private int larg, alt; private final android.media.AudioManager am; private boolean tocava; private long ultimoOuvido, ultimo, ultimoSave, ultimoTranco; private int trancos; private float ix, iy;
     private final Runnable passo = this::passo;
 
     private final BroadcastReceiver rec = new BroadcastReceiver() {
@@ -78,7 +84,7 @@ final class SextaPalco implements SensorEventListener {
 
     SextaPalco(Context c, boolean janela, boolean ouveTela, Saida s) {
         ctx = c.getApplicationContext(); this.janela = janela; saida = s;
-        sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE); km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE); sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE); km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         if (ouveTela) { f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_SCREEN_ON); }
         Intent i = ctx.registerReceiver(rec, f, null, fio()); if (i != null) fio().post(() -> bateria(i));
@@ -93,9 +99,9 @@ final class SextaPalco implements SensorEventListener {
     void tamanho(int w, int h) {
         if (w <= 0 || h <= 0) return;
         fio().post(() -> {
-            if (morto) return; larg = w; alt = h; Modelo m = modelo(ctx); if (m == null) return;
+            if (morto) return; larg = w; alt = h; if (modelo(ctx, 0) == null) return;
             int a = Math.max(200, Math.min(700, Math.round(SextaCena.LARG * h / (float) w)));
-            if (cena == null || cena.alt != a) { cena = new SextaCena(m, vida(ctx), a, janela); trava(); }
+            if (cena == null || cena.alt != a) { cena = new SextaCena(k -> modelo(ctx, k), vida(ctx), a, janela); trava(); }
             if (ligado) { fio.removeCallbacks(passo); passo(); }
         });
     }
@@ -114,10 +120,16 @@ final class SextaPalco implements SensorEventListener {
     void toque(float x, float y) { fio().post(() -> { if (cena == null || larg <= 0) return; trava(); if (cena.bloqueado) return; cena.toque(x * SextaCena.LARG / larg, y * cena.alt / alt); salvar(ctx); }); }
     void faz(java.util.function.Consumer<SextaCena> f) { fio().post(() -> { if (cena != null) { f.accept(cena); salvar(ctx); } }); }
 
+    /** Música tocando em qualquer player (duas checagens seguidas, pra não dançar com bipe) e a data de hoje. */
+    private void ouve() {
+        boolean on = am != null && am.isMusicActive(); cena.musica = on && tocava; tocava = on;
+        cena.semana = cal.get(Calendar.DAY_OF_WEEK); cena.diaMes = cal.get(Calendar.DAY_OF_MONTH); cena.mes = cal.get(Calendar.MONTH) + 1; cena.dia = cal.get(Calendar.YEAR) * 400 + cal.get(Calendar.DAY_OF_YEAR);
+    }
+
     private void passo() {
         if (!ligado || morto || cena == null) return;
         long m = SystemClock.uptimeMillis(), agora = System.currentTimeMillis(); float dt = ultimo == 0 ? .05f : Math.min(.2f, (m - ultimo) / 1000f); ultimo = m;
-        cal.setTimeInMillis(agora); cena.incX = ix; cena.incY = iy;
+        cal.setTimeInMillis(agora); cena.incX = ix; cena.incY = iy; if (agora - ultimoOuvido > 1500 || agora < ultimoOuvido) { ultimoOuvido = agora; ouve(); }
         cena.quadro(dt, agora, cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f); saida.quadro(cena);
         if (agora - ultimoSave > 30_000 || agora < ultimoSave) { ultimoSave = agora; salvar(ctx); }
         long gasto = SystemClock.uptimeMillis() - m; fio.postDelayed(passo, Math.max(12, (cena.dorme() ? 140 : 62) - gasto));

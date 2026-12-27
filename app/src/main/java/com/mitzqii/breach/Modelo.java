@@ -33,6 +33,10 @@ final class Modelo {
         this.tex = tex; this.texW = texW; this.rostos = rostos; this.rostoW = rostoW;
     }
 
+    /** Outra Modelo com os mesmos dados, pra usar em outra thread. */
+    Modelo copia() { return new Modelo(this); }
+    private Modelo(Modelo o) { n = o.n; osso = o.osso; pag = o.pag; brilho = o.brilho; v = o.v; tex = o.tex; texW = o.texW; rostos = o.rostos; rostoW = o.rostoW; }
+
     private static void local(float[] r, float x, float y, float z, float[] p) {
         double a = Math.toRadians(x), b = Math.toRadians(y), c = Math.toRadians(z);
         float ca = (float) Math.cos(a), sa = (float) Math.sin(a), cb = (float) Math.cos(b), sb = (float) Math.sin(b), cc = (float) Math.cos(c), sc = (float) Math.sin(c);

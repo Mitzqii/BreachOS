@@ -6,7 +6,7 @@ import java.util.Random;
 final class SextaCenario {
     static final int LARG = 135, TINTA = 0x140E26;
     final Tela t; private final int[] ceu; private final int[][] predios = new int[3][24];
-    float hora = 12, tempo, pX, pY, pagina, chaoRel = .87f; int bateria = 80; boolean carregando, apagado;
+    float hora = 12, tempo, pX, pY, pagina, chaoRel = .87f; int bateria = 80; boolean carregando, apagado, soCidade;
     private float ceuHora = -99; private int ceuChao = -1;
     SextaCenario(int altura) { t = new Tela(LARG, altura); ceu = new int[t.px.length]; Random s = new Random(7); for (int[] p : predios) for (int i = 0; i < 24; i++) p[i] = s.nextInt(1000); }
     int chao() { return Math.round(t.h * chaoRel); }
@@ -40,6 +40,7 @@ final class SextaCenario {
         else { for (int j = -15; j <= 15; j++) for (int i = -15; i <= 15; i++) if (i * i + j * j < 225 && ((i + j) & 1) == 0) t.mix(lx + i, ly + j, 0xFFF0B0, 70); t.disco(lx, ly, 9, 0xFFF0B0); }
         boolean apagao = bateria <= 15 && !carregando;
         for (int c = 0; c < 3; c++) camada(c, g, px, n, base, apagao);
+        if (soCidade) { t.ret(0, g, t.w, t.h - g, Tela.mistura(base, 0x0B0820, .8f)); return; }
         laje(g, n);
         poste(g, n);
     }

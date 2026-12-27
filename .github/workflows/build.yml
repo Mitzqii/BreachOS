@@ -21,7 +21,7 @@ jobs:
       - name: Testa a Sexta
         run: |
           S=app/src/main/java/com/mitzqii/breach
-          javac -encoding UTF-8 -d /tmp/t $S/{Modelo,Sexta,Tela,SextaVida,SextaCenario,SextaCena}.java teste/com/mitzqii/breach/TesteSexta.java
+          javac -encoding UTF-8 -d /tmp/t $S/{Modelo,Sexta,Tela,SextaVida,SextaBilhete,SextaCenario,SextaCena,SextaGame}.java teste/com/mitzqii/breach/TesteSexta.java
           java -Djava.awt.headless=true -cp /tmp/t com.mitzqii.breach.TesteSexta app/src/main/assets/sexta
 
       - name: Build release APK

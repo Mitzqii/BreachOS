@@ -119,6 +119,16 @@ public class MainActivity extends Activity {
     private HudView hud;
     /** Janelinha da Sexta (null = layout antigo, com bússola e cabeçalho). */
     private SextaView sexta;
+    private final SextaMenu.Casa sextaCasa = new SextaMenu.Casa() {
+        @Override public SextaView janela() { return sexta; }
+        @Override public void breach() { startBreach(); }
+        @Override public void bloqueio() { setSextaWallpaper(); }
+        @Override public void esconder() {
+            prefs.edit().putBoolean("sexta", false).apply();
+            ui.postDelayed(MainActivity.this::recreate, 180);
+        }
+    };
+    private SextaMenu sextaMenu;
     private Widgets.MonitorView monitor;
     private Widgets.TerminalView terminal;
     private final PhotoFrame[] photos = new PhotoFrame[2];
@@ -168,6 +178,7 @@ public class MainActivity extends Activity {
         iconPx = dp(26);
         Fx.apply(Fx.read(prefs));
         sfx = new Sfx(this, prefs);
+        sextaMenu = new SextaMenu(this, sfx, sextaCasa);
         drawers = new Drawers(prefs);
 
         Window w = getWindow();
@@ -410,7 +421,10 @@ public class MainActivity extends Activity {
 
     /** v1.5: [janelinha da Sexta]  |  [foto 01 + HP + relógio + CFG] */
     private LinearLayout buildSextaRight() {
-        sexta = new SextaView(this, ok -> sfx.play(ok ? Sfx.TAP : Sfx.DENY));
+        sexta = new SextaView(this, new SextaView.Som() {
+            @Override public void toca() { sfx.play(Sfx.TAP); }
+            @Override public void botao(int b) { sextaMenu.botao(b); }
+        });
         sexta.setOnLongClickListener(x -> {
             showSexta();
             return true;
@@ -510,19 +524,12 @@ public class MainActivity extends Activity {
     // ───────────────────────── Sexta
 
     private void showSexta() {
-        sfx.play(Sfx.MENU);
-        String[] items = {"Colocar na tela de bloqueio", "Ficha da Sexta", "Esconder / mostrar a janelinha"};
-        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SEXTA.LIVE")
-                .setItems(items, (dlg, which) -> {
-                    if (which == 0) setSextaWallpaper();
-                    else if (which == 1) showSextaCard();
-                    else {
-                        prefs.edit().putBoolean("sexta", !prefs.getBoolean("sexta", true)).apply();
-                        ui.postDelayed(this::recreate, 180);
-                    }
-                })
-                .show();
+        if (sexta != null) {
+            sextaMenu.menu();
+            return;
+        }
+        prefs.edit().putBoolean("sexta", true).apply();
+        ui.postDelayed(this::recreate, 180);
     }
 
     private void setSextaWallpaper() {
@@ -537,21 +544,6 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "O celular não abriu a tela de papel de parede animado", Toast.LENGTH_LONG).show();
             }
         }
-    }
-
-    private void showSextaCard() {
-        SextaPalco.fio().post(() -> {
-            SextaVida s = SextaPalco.vida(this);
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < 4; i++) b.append(SextaVida.NOMES[i]).append(": ").append(Math.round(s.v[i])).append("%\n");
-            b.append("\nDividindo teto há: ").append(s.dias(System.currentTimeMillis())).append(" dia(s)")
-                    .append(s.abriu > 0 ? "\nVezes que você desbloqueou: " + s.abriu : "")
-                    .append("\n\nCabeça = cafuné. Mão = toca aqui. Resto = mão boba.\nO carregador é a cama dela.");
-            ui.post(() -> {
-                if (isFinishing()) return;
-                new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog).setTitle("FICHA // SEXTA, 28").setMessage(b).setPositiveButton("Fechar", null).show();
-            });
-        });
     }
 
     private String[] terminalMessages() {
@@ -1333,7 +1325,7 @@ public class MainActivity extends Activity {
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.5")
+                .setTitle("SYS.MENU // BREACH//OS v1.6")
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) showThemes();
                     else if (which == 1) showColors();
@@ -2015,6 +2007,7 @@ public class MainActivity extends Activity {
         sfx.play(Sfx.BREACH);
         new BreachGame(this, sfx, prefs, (ok, total) -> {
             terminal.setMessages(terminalMessages());
+            if (sexta != null) sextaMenu.premioBreach(ok, total);
             if (ok == total) {
                 hud.glitch();
                 for (PhotoFrame f : photos) f.burst();

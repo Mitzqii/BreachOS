@@ -4,7 +4,7 @@ import static com.mitzqii.breach.Modelo.*;
 
 /** O jeito da Sexta: poses e caras em função do tempo, com transição suave entre ações. */
 final class Sexta {
-    static final int PARADA = 0, TCHAU = 1, BRAVA = 2, FESTA = 3, BEBE = 4, DORME = 5, SUSTO = 6, COME = 7, CANSADA = 8, TOCA = 9;
+    static final int PARADA = 0, TCHAU = 1, BRAVA = 2, FESTA = 3, BEBE = 4, DORME = 5, SUSTO = 6, COME = 7, CANSADA = 8, TOCA = 9, DANCA = 10, CORRE = 11, PULA = 12, PEGA = 13;
     static final int NORMAL = 0, FECHADO = 1, FELIZ = 2, PUTA = 3, ASSUSTADA = 4, FALA = 5, SONO = 6, CORADA = 7;
     private final Pose de = new Pose(), alvo = new Pose(); final Pose pose = new Pose();
     int acao = PARADA; private float t, mix = 1;
@@ -34,13 +34,23 @@ final class Sexta {
             case BEBE: {
                 float c = t % 5f, k = suave(c * 1.6f - .5f) * suave((3.4f - c) * 1.6f);
                 p.copo = true; p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + 70 * k, 0, -6 + 36 * k);
-                p.r(CABECA, -10 * k + olhaY * 6, olhaX * 14 * (1 - k), -9 + 9 * k); p.r(TRONCO, -3 * k, 0, bal); p.rosto = k > .6f ? SONO : c > 3.2f ? CORADA : NORMAL; if (c > 3.4f && c < 4.4f) p.rosto = FELIZ; break; }
+                p.r(CABECA, 9 * k + olhaY * 6, olhaX * 14 * (1 - k), -9 + 9 * k); p.r(TRONCO, -3 * k, 0, bal); p.rosto = k > .6f ? SONO : c > 3.2f ? CORADA : NORMAL; if (c > 3.4f && c < 4.4f) p.rosto = FELIZ; break; }
             case COME: {
                 float c = t % 2.4f, k = suave(c * 2.2f - .3f) * suave((1.9f - c) * 2.2f);
                 p.lanche = true; p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + 70 * k, 0, -6 + 36 * k);
-                p.r(CABECA, 5 * k, 0, -9 + 9 * k); p.rosto = k > .5f ? SONO : (t * 5) % 2 < 1 ? FALA : FELIZ; break; }
-            case CANSADA: p.r(TRONCO, 9, 0, 2 * bal); p.r(CABECA, 15 + 3 * resp, olhaX * 14, -7); p.r(BE, -9, 0, -2); p.r(BD, -9, 0, 2); p.r(AE, 6, 0, 0); p.r(AD, 6, 0, 0); p.rosto = t % 5f > 3.6f ? FECHADO : NORMAL; break;
+                p.r(CABECA, -5 * k, 0, -9 + 9 * k); p.rosto = k > .5f ? SONO : (t * 5) % 2 < 1 ? FALA : FELIZ; break; }
+            case CANSADA: p.r(TRONCO, -7, 0, 2 * bal); p.r(CABECA, -13 + 3 * resp, olhaX * 14, -7); p.r(BE, 9, 0, -2); p.r(BD, 9, 0, 2); p.r(AE, 6, 0, 0); p.r(AD, 6, 0, 0); p.rosto = t % 5f > 3.6f ? FECHADO : NORMAL; break;
             case TOCA: { float k = suave(t * 5) * suave((1.5f - t) * 4); p.r(BD, 10, 0, 6 + 110 * k); p.r(AD, 12, 0, -4 + 50 * k); p.dy = -26 * k * Math.abs(sen(t, 1.2f)); p.rosto = FELIZ; break; }
+            case DANCA: {
+                float s = sen(t, .98f), q = sen(t, .49f); boolean alto = t % 7.8f > 3.9f;
+                p.r(RAIZ, 0, 6 * s, 3.5f * s); p.r(TRONCO, 0, -9 * s, -8 * s); p.r(CABECA, 5 * q, -6 * s, 10 * s - 4); p.dy = 10 * Math.abs(s);
+                p.r(BD, 12, 0, alto ? 128 + 16 * s : 26 + 12 * s); p.r(AD, alto ? 12 : 96 + 16 * q, 0, alto ? 34 - 20 * s : -22); p.r(BE, 12, 0, alto ? -128 + 16 * s : -26 + 12 * s); p.r(AE, alto ? 12 : 96 - 16 * q, 0, alto ? -34 - 20 * s : 22);
+                p.r(CE, 0, 0, -5 - 3.5f * s); p.r(CD, 0, 0, 5 - 3.5f * s); p.r(RABO, 0, 0, -20 * s); p.r(PANO, 5 * q, 0, -7 * s); p.rosto = t % 3.9f < 2.6f ? FELIZ : FECHADO; break; }
+            case CORRE: case PULA: {
+                float s = acao == PULA ? .9f : sen(t, .52f); p.dy = acao == PULA ? 0 : -16 * Math.abs(sen(t, .52f));
+                p.r(TRONCO, -9, -8 * s, 0); p.r(CABECA, 6, 6 * s, -2); p.r(CE, 34 * s, 0, 0); p.r(CD, -34 * s, 0, 0); p.r(PE, -16 - 34 * Math.max(0, -s), 0, 0); p.r(PD, -16 - 34 * Math.max(0, s), 0, 0);
+                p.r(BE, -40 * s, 0, -8); p.r(AE, 80, 0, 6); p.r(BD, 40 * s, 0, 8); p.r(AD, 80, 0, -6); p.r(RABO, 0, 0, 14 * sen(t, .26f)); p.r(PANO, -10 - 6 * Math.abs(s), 0, 0); p.rosto = acao == PULA ? FALA : NORMAL; break; }
+            case PEGA: p.r(BD, 30, 0, 142 + 5 * sen(t, .4f)); p.r(AD, 20, 0, 16); p.r(BE, 30, 0, -142 + 5 * sen(t, .4f)); p.r(AE, 20, 0, -16); p.r(CABECA, 14, 0, 0); p.rosto = FALA; break;
             case DORME: {
                 p.cama = true; p.r(RAIZ, 0, 0, -90); p.dx = -10; p.dy = 470 + 5 * sen(t, 4.2f); p.dz = 0; p.r(TRONCO, 0, 0, 0); p.r(CABECA, 4, 0, 7 + 1.2f * sen(t, 4.2f));
                 p.r(BE, 8, 0, 6); p.r(AE, 0, 0, 0); p.r(BD, 8, 0, -6); p.r(AD, 0, 0, 0); p.r(CE, 0, 0, 5); p.r(CD, 0, 0, -5); p.r(PANO, 0, 0, 0); p.r(RABO, 0, 0, 50); p.rosto = SONO; break; }

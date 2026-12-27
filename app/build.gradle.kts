@@ -10,8 +10,8 @@ android {
         applicationId = "com.mitzqii.breach"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.5.1"
+        versionCode = 11
+        versionName = "1.6"
     }
 
     // Chave fixa (a mesma do HexCore): cada versão nova instala POR CIMA, sem desinstalar.

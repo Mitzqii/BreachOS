@@ -13,12 +13,12 @@ import android.view.ViewConfiguration;
 
 /** A janelinha da Sexta na tela inicial: moldura do BREACH, necessidades, fala e botões. */
 final class SextaView extends View {
-    interface Som { void toca(boolean bom); }
-    private static final String[] BOTOES = {"RANGO", "DRINK", "FAXINA"};
+    interface Som { void toca(); void botao(int b); }
+    
     private final float d, sp; private final SextaPalco palco; private final Som som;
     private final Path clip = new Path(), path = new Path(); private final RectF dst = new RectF(); private final RectF[] bt = {new RectF(), new RectF(), new RectF()};
     private final Paint pixel = new Paint(), solid = new Paint(Paint.ANTI_ALIAS_FLAG), frame, thick, tab, txt, small, chip;
-    private final Object trinco = new Object(); private Bitmap frente, verso; private String fala; private final float[] v = new float[4]; private int lixo; private boolean dorme, temQuadro;
+    private final Object trinco = new Object(); private Bitmap frente, verso; private String fala; private final float[] v = new float[4]; private int lixo; private boolean dorme, fora, paga, temQuadro;
     private float dx, dy; private int apertado = -1;
 
     SextaView(Context c, Som s) {
@@ -28,6 +28,8 @@ final class SextaView extends View {
         setClickable(true); setHapticFeedbackEnabled(true); setContentDescription("Sexta");
         palco = new SextaPalco(c, true, false, this::recebe);
     }
+    /** Roda algo na cena, na thread da Sexta. */
+    void faz(java.util.function.Consumer<SextaCena> f) { palco.faz(f); }
     void ligar(boolean on) { palco.ligar(on); }
     void fechar() { palco.fechar(); }
 
@@ -35,7 +37,7 @@ final class SextaView extends View {
     private void recebe(SextaCena c) {
         if (verso == null || verso.getHeight() != c.alt) verso = Bitmap.createBitmap(SextaCena.LARG, c.alt, Bitmap.Config.ARGB_8888);
         verso.setPixels(c.t.px, 0, SextaCena.LARG, 0, 0, SextaCena.LARG, c.alt);
-        synchronized (trinco) { Bitmap x = frente; frente = verso; verso = x; fala = c.fala; System.arraycopy(c.vida.v, 0, v, 0, 4); lixo = c.vida.lixo; dorme = c.dorme(); temQuadro = true; }
+        synchronized (trinco) { Bitmap x = frente; frente = verso; verso = x; fala = c.fala; System.arraycopy(c.vida.v, 0, v, 0, 4); lixo = c.vida.lixo; dorme = c.dorme(); fora = c.vida.fora(); paga = fora && c.vida.tem[c.vida.pedido] >= c.vida.pedidoN; temQuadro = true; }
         postInvalidate();
     }
 
@@ -55,23 +57,23 @@ final class SextaView extends View {
                 int b = apertado, s = ViewConfiguration.get(getContext()).getScaledTouchSlop(); apertado = -1; invalidate();
                 if (Math.abs(x - dx) > s || Math.abs(y - dy) > s || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) break;
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (b < 0) { som.toca(true); palco.toque(x - dst.left, y - dst.top); }
-                else { som.toca(b != 2 || lixo > 0); palco.faz(c -> { if (b == 0) c.comer(); else if (b == 1) c.beber(); else c.limpar(); }); }
+                if (b < 0) { if (fora) som.botao(0); else { som.toca(); palco.toque(x - dst.left, y - dst.top); } }
+                else som.botao(b);
         }
         return super.onTouchEvent(e);
     }
     private int botao(float x, float y) { for (int i = 0; i < 3; i++) if (x >= bt[i].left - 2 * d && x <= bt[i].right + 2 * d && y >= bt[i].top - 4 * d) return i; return -1; }
 
     @Override protected void onDraw(Canvas c) {
-        float l = dst.left, t = dst.top, r = dst.right, b = dst.bottom; String f; float[] n = new float[4]; int lx; boolean dm;
+        float l = dst.left, t = dst.top, r = dst.right, b = dst.bottom; String f; float[] n = new float[4]; int lx; boolean dm, fg, pg;
         c.save(); c.clipPath(clip);
         synchronized (trinco) {
             if (temQuadro && frente != null) c.drawBitmap(frente, null, dst, pixel); else { solid.setColor(Fx.PANEL); c.drawRect(dst, solid); c.drawText("CONECTANDO...", l + 14 * d, dst.centerY(), chipEsq()); }
-            f = fala; System.arraycopy(v, 0, n, 0, 4); lx = lixo; dm = dorme;
+            f = fala; System.arraycopy(v, 0, n, 0, 4); lx = lixo; dm = dorme; fg = fora; pg = paga;
         }
         // necessidades
         float y0 = t + 20 * d; long ms = System.currentTimeMillis();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4 && !fg; i++) {
             float col = l + 8 * d + (i % 2) * (dst.width() - 12 * d) / 2, y = y0 + (i / 2) * 15 * d, w = (dst.width() - 28 * d) / 2; boolean mal = n[i] < 25;
             small.setColor(mal ? 0xFFFF6B7E : 0xFFFFFFFF); small.setShadowLayer(2 * d, 0, 0, 0xFF000000); c.drawText(SextaVida.NOMES[i], col, y + 6 * d, small);
             solid.setColor(0x99000000); c.drawRect(col, y + 8 * d, col + w, y + 11 * d, solid);
@@ -81,10 +83,10 @@ final class SextaView extends View {
         if (f != null) fala(c, f, bt[0].top - 6 * d);
         // botões
         for (int i = 0; i < 3; i++) {
-            boolean on = i < 2 || lx > 0, pr = apertado == i; Widgets.chamfer(path, bt[i].left, bt[i].top, bt[i].right, bt[i].bottom, 6 * d);
-            solid.setColor(pr ? Fx.PRI : Fx.alpha(Fx.BG, 0xD8)); c.drawPath(path, solid); int col = on ? i == 2 ? Fx.SEC : Fx.PRI : Fx.PRI_DIM;
+            boolean on = !fg || i < 2 || pg, pr = apertado == i; Widgets.chamfer(path, bt[i].left, bt[i].top, bt[i].right, bt[i].bottom, 6 * d);
+            solid.setColor(pr ? Fx.PRI : Fx.alpha(Fx.BG, 0xD8)); c.drawPath(path, solid); int col = on ? i == 2 && (fg || lx > 0) ? Fx.SEC : Fx.PRI : Fx.PRI_DIM;
             float sw = frame.getStrokeWidth(); frame.setColor(col); frame.setStrokeWidth(d); c.drawPath(path, frame); frame.setStrokeWidth(sw); frame.setColor(Fx.PRI);
-            chip.setColor(pr ? Fx.ON_PRI : col); String s = i == 2 && lx > 0 ? "FAXINA" + lx : BOTOES[i]; float mx = bt[i].width() - 4 * d; chip.setTextSize(9 * sp); float tw = chip.measureText(s); if (tw > mx) chip.setTextSize(9 * sp * mx / tw);
+            chip.setColor(pr ? Fx.ON_PRI : col); String s = i == 1 ? "JOGAR" : i == 0 ? fg ? "BILHETE" : "RANGO" : fg ? "PAGAR" : lx > 0 ? "FAXINA" : "ROUPA"; float mx = bt[i].width() - 4 * d; chip.setTextSize(9 * sp); float tw = chip.measureText(s); if (tw > mx) chip.setTextSize(9 * sp * mx / tw);
             c.drawText(s, bt[i].centerX(), bt[i].centerY() + 3.2f * sp, chip);
         }
         c.restore();
@@ -92,7 +94,7 @@ final class SextaView extends View {
         c.drawPath(clip, frame); float k = 18 * d;
         path.reset(); path.moveTo(l - d, t + k); path.lineTo(l - d, t - d); path.lineTo(l + k, t - d); c.drawPath(path, thick);
         path.reset(); path.moveTo(r + d, b - k); path.lineTo(r + d, b + d); path.lineTo(r - k, b + d); c.drawPath(path, thick);
-        String nome = dm ? "SEXTA // ZZZ" : "SEXTA // LIVE"; float tw = tab.measureText(nome) + 14 * d; Widgets.chamfer(path, l, t, l + tw, t + 14 * d, 5 * d); solid.setColor(Fx.PRI); c.drawPath(path, solid); c.drawText(nome, l + 6 * d, t + 10 * d, tab);
+        String nome = fg ? "SEXTA // OFF" : dm ? "SEXTA // ZZZ" : "SEXTA // LIVE"; float tw = tab.measureText(nome) + 14 * d; Widgets.chamfer(path, l, t, l + tw, t + 14 * d, 5 * d); solid.setColor(Fx.PRI); c.drawPath(path, solid); c.drawText(nome, l + 6 * d, t + 10 * d, tab);
     }
     private Paint chipEsq() { small.setColor(Fx.PRI); return small; }
     private void fala(Canvas c, String f, float base) {
