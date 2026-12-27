@@ -1325,7 +1325,7 @@ public class MainActivity extends Activity {
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.6")
+                .setTitle("SYS.MENU // BREACH//OS v1.7")
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) showThemes();
                     else if (which == 1) showColors();

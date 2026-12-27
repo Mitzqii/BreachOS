@@ -88,7 +88,7 @@ final class SextaGame {
         if (tipo == LAJE) for (float[] l : lajes) predio(l);
         Modelo.Pose p; float cx, base, esc, giro;
         if (tipo == PEGA) {
-            boolean anda = Math.abs(vx) > 45 && !fim; corpo.faz(fim ? pontos >= 4 ? Sexta.FESTA : Sexta.BRAVA : tonta > 0 ? Sexta.SUSTO : Sexta.PEGA); p = corpo.passo(dt, 0, 0); cx = x; base = alt * .955f; esc = .148f; giro = anda ? Math.max(-38, Math.min(38, vx * .16f)) : 0;
+            boolean anda = Math.abs(vx) > 45 && !fim; int ac = fim ? pontos >= 4 ? Sexta.FESTA : Sexta.BRAVA : tonta > 0 ? Sexta.SUSTO : Sexta.PEGA; if (corpo.acao != ac && !(ac == Sexta.SUSTO && corpo.acao == Sexta.BRAVA)) corpo.faz(ac); p = corpo.passo(dt, 0, 0); cx = x; base = alt * .955f; esc = .148f; giro = anda ? Math.max(-38, Math.min(38, vx * .16f)) : 0;
             if (anda && tonta <= 0) { float s = Sexta.sen(tempo, .34f); p.rx[Modelo.CE] = 26 * s; p.rx[Modelo.CD] = -26 * s; p.rx[Modelo.PE] = -14 - 20 * Math.max(0, -s); p.rx[Modelo.PD] = -14 - 20 * Math.max(0, s); p.dy = -14 * Math.abs(s); }
         } else { corpo.faz(chao ? Sexta.CORRE : Sexta.PULA); p = corpo.passo(dt, 0, 0); if (tonta > 0) p.rosto = Sexta.ASSUSTADA; cx = PX; base = py; esc = .115f; giro = 72; }
         m.desenha(t.px, LARG, alt, p, cx, base, esc, giro, 0);

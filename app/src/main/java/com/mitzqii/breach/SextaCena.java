@@ -9,16 +9,16 @@ import java.util.Random;
 final class SextaCena {
     static final int LARG = SextaCenario.LARG * 2;
     static final int NADA = 0, CAFUNE = 1, TOCA_AQUI = 2, MAO_BOBA = 3;
-    final int alt; final Tela t; final SextaCenario fundo; private final Armario armario; interface Armario { Modelo pega(int look); } final SextaVida vida; private final Sexta corpo = new Sexta();
+    final int alt; final Tela t; final SextaCenario fundo; private final Armario armario; interface Armario { Modelo pega(int look); } final SextaVida vida; final Sexta corpo = new Sexta();
     /** Janelinha: de perto e com boca suja. Bloqueio: corpo inteiro e comportada. */
     final boolean janela; boolean bloqueado; float incX, incY;
-    String fala; private float falaT, proxFala = 4, acaoT, tempo, pX, pY, zT, comando;
+    String fala; private float falaT, falaD, proxFala = 4, acaoT, tempo, pX, pY, zT; private final SextaFalas falas;
     private int cafunes; private float cafuneT; private boolean dormia, carregava; private boolean primeira = true;
     private long agora; private float hora = 12; private final Random r = new Random();
     private final ArrayList<float[]> part = new ArrayList<>(); // x,y,vx,vy,vida,tipo
 
     SextaCena(Armario m, SextaVida v, int alt, boolean janela) {
-        armario = m; vida = v; this.alt = alt; this.janela = janela; t = new Tela(LARG, alt); fundo = new SextaCenario((alt + 1) / 2); fundo.chaoRel = janela ? .90f : .87f;
+        armario = m; vida = v; falas = new SextaFalas(r); this.alt = alt; this.janela = janela; t = new Tela(LARG, alt); fundo = new SextaCenario((alt + 1) / 2); fundo.chaoRel = janela ? .90f : .87f;
     }
 
     boolean musica; int dia, semana = 1, diaMes = 1, mes = 1; // dia corrido, dia da semana (1 = domingo), data
@@ -40,7 +40,7 @@ final class SextaCena {
         else if (ehSexta()) { vida.ganha(SextaVida.DRINK, 1); vida.premio(1); faz(Sexta.DANCA, 6); diz("É SEXTA, PORRA! MEU DIA! CHEGOU DRINK.", 7); }
         else if (!primeira) { int[] g = vida.premio(1); for (int i = 0; i < g.length; i++) if (g[i] > 0) diz("FUI NA FEIRA. TROUXE " + vida.nome(i).toUpperCase(new java.util.Locale("pt", "BR")) + ".", 5); }
     }
-    void voltou() { faz(Sexta.BRAVA, 5); diz(um("VOLTEI. MAS TÔ DE OLHO.", "NÃO FOI SAUDADE. FOI FOME.", "ACEITO AS DESCULPAS QUE VOCÊ NÃO PEDIU"), 6); }
+    void voltou() { faz(Sexta.BRAVA, 5); fala("voltou", 6); }
 
     boolean dorme() { return vida.dormindo(agora, hora); }
     private float esc() { return janela ? .42f : LARG * .262f / 270; }
@@ -49,29 +49,29 @@ final class SextaCena {
     // ---------- acontecimentos
     void acendeuTela() {
         if (vida.fora()) return;
-        if (dorme()) { diz(um("ZZZ... SAI...", "5 MINUTINHOS...", "APAGA ISSO..."), 3); return; }
+        if (dorme()) { fala("acendeu_dormindo", 3); return; }
         long sumiu = agora - vida.interagiu;
-        if (sumiu > 8 * 60 * MIN) { faz(Sexta.BRAVA, 4); diz(um("OLHA QUEM LEMBROU", (sumiu / (60 * MIN)) + " HORAS. EU CONTEI.", "AH, VOCÊ."), 3.5f); }
-        else if (r.nextInt(4) == 0) faz(Sexta.SUSTO, 1.5f); else { faz(Sexta.TCHAU, 2.4f); if (r.nextInt(2) == 0) diz(um("OI, SUMIDA", "TE VI, HEIN", "SÓ VEIO VER A HORA?"), 2.5f); }
+        if (sumiu > 8 * 60 * MIN) { faz(Sexta.BRAVA, 4); fala("oi_sumiu", 4); }
+        else if (r.nextInt(4) == 0) faz(Sexta.SUSTO, 1.5f); else { faz(Sexta.TCHAU, 2.4f); if (r.nextInt(3) > 0) fala("oi", 3); }
     }
-    void desbloqueou() { vida.abriu++; if (vida.fora()) return; if (!dorme()) faz(Sexta.FESTA, 1.4f); }
-    void sacudiu() { if (vida.fora()) return; if (falaT > 0 && corpo.acao == Sexta.SUSTO) return; vida.acordadaAte = Math.max(vida.acordadaAte, agora + MIN); faz(Sexta.SUSTO, 1.5f); diz(boca("TERREMOTO, PORRA!", "TERREMOTO!"), 2.5f); }
+    void desbloqueou() { vida.abriu++; if (vida.fora()) return; if (!dorme()) { faz(Sexta.FESTA, 1.4f); fala("solta", 1.4f); } }
+    void sacudiu() { if (vida.fora()) return; if (falaT > 0 && corpo.acao == Sexta.SUSTO) return; vida.acordadaAte = Math.max(vida.acordadaAte, agora + MIN); faz(Sexta.SUSTO, 1.5f); fala("sacudiu", 3); }
 
     /** Toque em pixels da cena. */
     int toque(float x, float y) {
         if (vida.fora()) return NADA;
         if (dorme()) { acorda(); return MAO_BOBA; }
-        float e = esc(), cx = LARG / 2f, cy = pe() + (150 - 1430) * e, dx = x - cx, dy = y - cy;
+        float e = esc(), cx = LARG / 2f + corpo.pose.dx * e, cy = pe() + (150 - 1430) * e, dx = x - cx, dy = y - cy;
         if (dx * dx + dy * dy < 135 * e * 135 * e) { cafune(); return CAFUNE; }
-        float my = pe() + (770 - 1430) * e; if (Math.abs(y - my) < 75 * e && Math.abs(Math.abs(dx) - 180 * e) < 65 * e) { vida.interage(agora); vida.soma(CARINHO, 4); faz(Sexta.TOCA, 1.5f); solta(1, 8, cx - 200 * e, cy); diz(um("TOCA AÍ!", "FECHOU.", "ISSO!"), 2); return TOCA_AQUI; }
-        if (Math.abs(dx) < 150 * e && y > cy && y < pe()) { vida.mexeu(agora); faz(Sexta.BRAVA, 3); diz(boca(um("TIRA A MÃO, CARALHO", "CUTUCA A MÃE", "MEU OLHO É AQUI EM CIMA"), "EI. MÃOS."), 2.5f); return MAO_BOBA; }
+        float my = pe() + (770 - 1430) * e; if (Math.abs(y - my) < 75 * e && Math.abs(Math.abs(dx) - 180 * e) < 65 * e) { vida.interage(agora); vida.soma(CARINHO, 4); faz(Sexta.TOCA, 1.5f); solta(1, 8, cx - 200 * e, cy); fala("toca", 2); return TOCA_AQUI; }
+        if (Math.abs(dx) < 150 * e && y > cy && y < pe()) { vida.mexeu(agora); faz(Sexta.BRAVA, 3); fala("bronca", 3); return MAO_BOBA; }
         return NADA;
     }
-    private void acorda() { vida.acordadaAte = agora + 2 * MIN; vida.mexeu(agora); vida.soma(CARINHO, -2); faz(Sexta.BRAVA, 4); diz(boca(um("EU TAVA DORMINDO, CACETE", "QUE HORAS SÃO, PORRA?"), "EU TAVA DORMINDO"), 3.5f); }
+    private void acorda() { vida.acordadaAte = agora + 2 * MIN; vida.mexeu(agora); vida.soma(CARINHO, -2); faz(Sexta.BRAVA, 4); fala("acordada", 4); }
     private void cafune() {
         cafunes++; cafuneT = 5; vida.interage(agora);
-        if (cafunes > 7) { faz(Sexta.BRAVA, 3); diz(boca(um("CHEGA, MEU CABELO!", "VAI FICAR CARECA ESSA MERDA"), "CHEGA!"), 2.5f); return; }
-        vida.soma(CARINHO, 7); faz(Sexta.PARADA, 1.6f); comando = 1.6f; solta(0, 4, LARG / 2f, pe() - 1360 * esc()); if (cafunes % 3 == 1) diz(um("HMM. CONTINUA.", "TÁ, EU DEIXO", "NÃO CONTA PRA NINGUÉM"), 2.2f);
+        if (cafunes > 7) { faz(Sexta.BRAVA, 3); fala("cafune_chega", 3); return; }
+        vida.soma(CARINHO, 7); faz(Sexta.CAFUNE, 2.2f); solta(0, 4, LARG / 2f + corpo.pose.dx * esc(), pe() - 1360 * esc()); if (cafunes % 3 == 1) fala("cafune", 2.6f);
     }
     /** Serve um item da geladeira. false = não rolou. */
     boolean servir(int i) {
@@ -79,47 +79,45 @@ final class SextaCena {
         if (dorme()) { acorda(); return false; }
         vida.interage(agora); if (corpo.acao == Sexta.COME || corpo.acao == Sexta.BEBE) return false;
         boolean liquido = i == CAFE || i == DRINK || i == AGUA;
-        if (!liquido && vida.v[RANGO] > 93) { faz(Sexta.BRAVA, 2.5f); diz(boca("TÔ CHEIA, QUER ME ENTUPIR?", "TÔ CHEIA"), 2.5f); return false; }
-        if (i == DRINK && vida.drinks > 2.5f) { faz(Sexta.CANSADA, 4); diz(um("CHEGA. ME VÊ UMA ÁGUA.", "TÔ VENDO DUAS DE VOCÊ", "ÁGUA. AGORA."), 3.5f); return false; }
+        if (!liquido && vida.v[RANGO] > 93) { faz(Sexta.BRAVA, 2.5f); fala("entupida", 3); return false; }
+        if (i == DRINK && vida.drinks > 2.5f) { faz(Sexta.CANSADA, 4); fala("chega_drink", 3.5f); return false; }
         if (i != AGUA) vida.tem[i]--;
         int[] e = EFEITO[i]; vida.soma(RANGO, e[0]); vida.soma(SONO, e[1]); vida.soma(CARINHO, e[2]);
         if (i == DRINK) vida.drinks++; if (i == AGUA) vida.drinks = Math.max(0, vida.drinks - 1);
         if (!liquido && vida.digestao <= 0) vida.digestao = 90;
         faz(liquido ? Sexta.BEBE : Sexta.COME, liquido ? 5 : 4.8f);
-        switch (i) {
-            case DRINK: diz(um("SAÚDE!", "AGORA SIM", "SEXTA É ESTADO DE ESPÍRITO"), 3); break;
-            case AGUA: diz(um("HIDRATADA E PERIGOSA", "BEBE UMA TAMBÉM, VAI"), 3); break;
-            case CAFE: diz(boca("AGORA EU AGUENTO ESSA MERDA", "AGORA EU AGUENTO"), 3); break;
-            case PUDIM: diz(um("SEM FURINHO. RESPEITO.", "CASA COMIGO, PUDIM"), 3); break;
-            default: diz(um("NHAM.", "FINALMENTE", "NOTA 8. FALTOU BACON.", "NÃO OLHA EU COMENDO"), 3);
-        }
+        fala(liquido || i == PUDIM || r.nextInt(2) == 0 ? "i_" + i : "i_comida", 3.4f);
         return true;
     }
-    void limpar() { if (vida.lixo == 0 || vida.fora()) return; vida.interage(agora); vida.lixo = 0; vida.soma(CARINHO, 5); faz(Sexta.FESTA, 1.8f); diz(um("NEM ERA MEU", "OLHA, TEM CHÃO", "VOCÊ LIMPA, EU SUPERVISIONO"), 3); }
+    void limpar() { if (vida.lixo == 0 || vida.fora()) return; vida.interage(agora); vida.lixo = 0; vida.soma(CARINHO, 5); faz(Sexta.FESTA, 1.8f); fala("limpou", 3); }
 
     private void faz(int a, float seg) { if (a == corpo.acao && a != Sexta.PARADA) { acaoT = seg; return; } corpo.faz(a); acaoT = seg; }
-    private String um(String... a) { return a[r.nextInt(a.length)]; }
-    private String boca(String suja, String limpa) { return janela ? suja : limpa; }
-    void diz(String s, float d) { fala = s; falaT = d; proxFala = d + 10 + r.nextFloat() * 16; }
+    /** Está fazendo algo que pede mais quadros por segundo? */
+    boolean agitada() { return !dorme() && (acaoT > 0 || corpo.acao != Sexta.PARADA || corpo.mania != Sexta.M_NADA); }
+    void diz(String s, float d) { fala = s; falaT = falaD = d; proxFala = d + 8 + r.nextFloat() * 14; }
+    /** Fala algo da situação, com tempo de leitura conforme o tamanho. */
+    private void fala(String situacao, float d) {
+        java.util.Locale br = new java.util.Locale("pt", "BR"); String q = falas.pega(situacao, janela); if (q.contains("%U") && vida.abriu < 5 || q.contains("%N") && vida.dias(agora) < 2) q = falas.pega(situacao, janela).replace("%U", "MUITOS").replace("%N DIAS", "POUCOS DIAS"); String s = q.replace("%B", "" + vida.bateria).replace("%H", "" + (int) hora).replace("%N", "" + vida.dias(agora)).replace("%U", "" + vida.abriu).replace("%S", "" + (agora - vida.interagiu) / (60 * MIN)).replace("%D", vida.drink.toUpperCase(br));
+        diz(s, Math.max(d, 1.4f + s.length() * .062f));
+    }
     private void solta(int tipo, int n, float x, float y) { for (int i = 0; i < n; i++) part.add(new float[]{x + r.nextFloat() * 70 - 35, y + r.nextFloat() * 14, r.nextFloat() * 20 - 10, -22 - r.nextFloat() * 22, 1.3f, tipo}); }
 
-    private String papo() {
-        if (vida.bateria <= 15 && !vida.carregando) return um("CADÊ O CARREGADOR?", "BATERIA " + vida.bateria + "%. CORAGEM.", "VOU APAGAR E A CULPA É SUA");
-        if (vida.fazendoMala()) return boca(um("TÔ ARRUMANDO A MALA, TÁ VENDO?", "ONDE EU PUS MINHA NECESSAIRE, CARALHO", "ÚLTIMA CHANCE, HEIN"), um("TÔ ARRUMANDO A MALA", "ÚLTIMA CHANCE, HEIN"));
-        int k = vida.pior();
-        if (vida.v[k] < 30) switch (k) {
-            case RANGO: return boca(um("TÔ COM FOME, PORRA", "VOU COMER SEU ÍCONE", "RANGO. AGORA."), um("TÔ COM FOME", "COMERIA UM ÍCONE"));
-            case SONO: return um("QUE SONO...", "ME PÕE NO CARREGADOR", "TÔ NO MODO ECONOMIA");
-            case CARINHO: return boca(um("CAFUNÉ NÃO DÓI, SABIA?", "NINGUÉM ME AMA NESSA MERDA"), um("CAFUNÉ NÃO DÓI, SABIA?", "UM CARINHO, TALVEZ?"));
-            default: return boca(um("OI? EU EXISTO, CACETE", "VOU ARRUMAR MINHA MALA"), um("OI? EU EXISTO", "TÁ ME IGNORANDO?"));
-        }
-        if (vida.lixo > 1) return um("ESSA BAGUNÇA NÃO É MINHA", "FAXINA, POR FAVOR");
-        if (vida.carregando) return um("HMMM, ELETRICIDADE", "CAMA QUENTINHA", "220V DE SABOR");
-        if (aniversario()) return um("HOJE É SEU DIA, SABIA?", "CADÊ O BOLO?", "VOCÊ TÁ MAIS VELHA E MAIS LEGAL");
-        if (ehSexta() && r.nextInt(2) == 0) return um("SEXTOU E EU SOU A SEXTA", "HOJE NINGUÉM ME SEGURA", "DIA OFICIAL DE MIM");
-        if (hora >= 23 || hora < 5) return um("VAI DORMIR, CRIATURA", "AMANHÃ VOCÊ RECLAMA", "OLHA A HORA");
-        if (hora > 17) return um("CADÊ MEU DRINK?", "BELA VISTA, NÉ?", "JÁ DEU POR HOJE");
-        return um("BELA VISTA, NÉ?", "TÁ ME OLHANDO POR QUÊ?", "JÁ BEBEU ÁGUA?", "LARGA ESSE CELULAR", "HOJE JÁ É SEXTA?");
+    private final ArrayList<String> urna = new ArrayList<>();
+    private void vota(String k, int peso) { for (int i = 0; i < peso; i++) urna.add(k); }
+    /** Junta tudo o que faz sentido falar agora, com peso, e sorteia. Quanto pior a necessidade, mais ela insiste. */
+    private void papo() {
+        urna.clear(); if (vida.fazendoMala()) vota("mala", 12); if (vida.bateria <= 15 && !vida.carregando) vota("bat_baixa", 10); else if (vida.bateria <= 30 && !vida.carregando) vota("bat_media", 2);
+        String[] n = {"fome", "sono", "carinho", "atencao"}; float menor = 100; for (int k = 0; k < 4; k++) { float x = vida.v[k]; menor = Math.min(menor, x); if (x < 15) vota(n[k] + 3, 9); else if (x < 32) vota(n[k] + 2, 6); else if (x < 52) vota(n[k] + 1, 2); }
+        if (vida.lixo > 1) vota("lixo2", 3); else if (vida.lixo == 1) vota("lixo1", 1);
+        if (vida.carregando) vota(vida.bateria >= 95 ? "cheia" : "carregando", 4); if (vida.drinks > 1.5f) vota("drinks", 5); if (menor > 70) vota("feliz", 4);
+        vota(hora < 5 ? "h_madruga" : hora < 8 ? "h_cedo" : hora < 11 ? "h_manha" : hora < 14 ? "h_almoco" : hora < 18 ? "h_tarde" : hora < 22 ? "h_noite" : "h_tardao", hora < 5 ? 6 : 4);
+        if (aniversario()) vota("niver", 8); else if (mes == 12 && (diaMes == 24 || diaMes == 25)) vota("natal", 6); else if (mes == 12 && diaMes > 25) vota("fimdeano", 2); else if (mes == 1 && diaMes < 3) vota("anonovo", 5);
+        if (ehSexta()) vota(diaMes == 13 ? "sexta13" : "d_sexta", 5); else vota(new String[]{"d_domingo", "d_segunda", "d_terca", "d_quarta", "d_quinta", "d_sexta", "d_sabado"}[semana - 1], 2);
+        int lk = look(); if (lk > 0) vota("look" + lk, 1); vota("toa", menor < 15 ? 1 : 4);
+        if (corpo.acao == Sexta.DANCA) { urna.clear(); vota("dancando", 1); }
+        String k = urna.get(r.nextInt(urna.size())); fala(k, 3.4f); if (corpo.acao != Sexta.PARADA) return;
+        if (k.equals("fome3") || k.equals("atencao3")) faz(Sexta.BRAVA, 3.4f); else if (k.startsWith("sono") || k.equals("h_cedo")) corpo.faze(Sexta.M_BOCEJA); else if (k.startsWith("fome")) corpo.faze(Sexta.M_CINTURA); else if (k.startsWith("carinho")) corpo.faze(Sexta.M_CHUTA);
+        else if (k.startsWith("atencao")) corpo.faze(r.nextBoolean() ? Sexta.M_CRUZA : Sexta.M_CELULAR); else if (k.equals("feliz") || k.equals("cheia")) corpo.faze(r.nextBoolean() ? Sexta.M_CANTA : Sexta.M_BALANCA); else if (k.equals("d_sexta") || k.equals("niver") || k.equals("look3")) corpo.faze(Sexta.M_PISCA); else if (k.equals("lixo2")) corpo.faze(Sexta.M_OLHA);
     }
 
     // ---------- um quadro
@@ -127,28 +125,29 @@ final class SextaCena {
         this.agora = agora; this.hora = hora; tempo += dt; vida.passar(agora, hora); if (vida.fora()) { vazio(dt); return; }
         boolean d = dorme();
         if (primeira) { primeira = false; dormia = d; carregava = vida.carregando; }
-        if (carregava && !vida.carregando && dormia && vida.v[SONO] < 45) { faz(Sexta.BRAVA, 4); diz(boca("QUEM TIROU DA TOMADA?!", "ME TIROU DA CAMA..."), 3.5f); }
-        else if (!carregava && vida.carregando && !d) { faz(Sexta.FESTA, 1.4f); diz("HMMM, ELETRICIDADE", 2.5f); }
-        else if (dormia && !d && acaoT <= 0) { faz(Sexta.FESTA, 1.8f); diz(um("BOM DIA, MUNDO CRUEL", "DORMI IGUAL PEDRA"), 3); }
+        if (carregava && !vida.carregando && dormia && vida.v[SONO] < 45) { faz(Sexta.BRAVA, 4); fala("tomada_tirou", 3.5f); }
+        else if (!carregava && vida.carregando && !d) { faz(Sexta.FESTA, 1.4f); fala("tomada_pos", 3); }
+        else if (dormia && !d && acaoT <= 0) { faz(Sexta.FESTA, 1.8f); fala("acordou", 3.4f); }
         dormia = d; carregava = vida.carregando;
         if (tempo > 1.5f && saudou != dia) { saudou = dia; bomDia(); }
         pX += (incX - pX) * Math.min(1, dt * 6); pY += (incY - pY) * Math.min(1, dt * 6);
-        acaoT -= dt; comando -= dt; cafuneT -= dt; if (cafuneT <= 0) cafunes = 0;
-        falaT -= dt; if (falaT <= 0) { fala = null; proxFala -= dt; if (proxFala <= 0 && !d) diz(papo(), 4); }
+        acaoT -= dt; cafuneT -= dt; if (cafuneT <= 0) cafunes = 0;
+        falaT -= dt; if (falaT <= 0) { fala = null; proxFala -= dt; if (proxFala <= 0) { if (d) { fala("sonha", 3); proxFala += 14; } else papo(); } }
         if (d) corpo.faz(Sexta.DORME);
         else if (acaoT <= 0 || corpo.acao == Sexta.DORME) corpo.faz(musica && vida.v[SONO] >= 20 && !vida.fazendoMala() ? Sexta.DANCA : vida.bateria <= 15 && !vida.carregando || vida.v[SONO] < 20 ? Sexta.CANSADA : vida.v[vida.pior()] < 15 && tempo % 16 < 7 ? Sexta.BRAVA : Sexta.PARADA);
-        if (musica && !dancava && corpo.acao == Sexta.DANCA) diz(um("AUMENTA ISSO!", "ESSA É MINHA!", "BOM GOSTO, QUEM DIRIA"), 3); dancava = musica;
+        if (musica && !dancava && corpo.acao == Sexta.DANCA) fala("musica", 3); dancava = musica;
         if (d && (zT -= dt) <= 0) { zT = 1.3f; part.add(new float[]{34, alt * (janela ? .79f : .87f) - 75, 6, -13, 2.8f, 2}); }
 
         SextaCenario f = fundo; f.hora = hora; f.tempo = tempo; f.pX = pX; f.pY = pY; f.bateria = vida.bateria; f.carregando = vida.carregando; f.apagado = d; if (janela) f.chaoRel = d ? .79f : .90f; f.desenhar();
         int[] a = f.t.px, b = t.px; for (int y = 0; y < alt; y++) { int l = (y >> 1) * SextaCenario.LARG, o = y * LARG; for (int x = 0; x < SextaCenario.LARG; x++) { int c = a[l + x]; b[o++] = c; b[o++] = c; } }
         if (!janela || d) for (int i = 0; i < vida.lixo; i++) lixo(new int[]{34, 214, 58}[i], Math.round(alt * (janela ? .79f : .87f)) + (i == 2 ? 26 : 14), i);
         Modelo modelo = armario.pega(look());
+        float mn = vida.v[vida.pior()]; corpo.humor = vida.v[SONO] < 35 ? 1 : vida.v[CARINHO] < 35 || vida.v[ATENCAO] < 35 ? 2 : mn > 70 ? 3 : 0; corpo.falando = fala != null && falaD - falaT < Math.min(falaD - .5f, fala.length() * .058f);
         Modelo.Pose p = corpo.passo(dt, d ? 0 : pX, d ? 0 : pY);
-        if (comando > 0 && corpo.acao == Sexta.PARADA) { p.rosto = Sexta.FELIZ; p.rz[Modelo.CABECA] += 7 * (float) Math.sin(tempo * 7); }
-        if (vida.drinks > 1.5f && !d) { p.rz[Modelo.RAIZ] += 2.4f * (float) Math.sin(tempo * 1.7); if (p.rosto == Sexta.NORMAL) p.rosto = Sexta.CORADA; }
+        float zRaiz = p.rz[Modelo.RAIZ]; if (vida.drinks > 1.5f && !d) { p.rz[Modelo.RAIZ] += 2.4f * (float) Math.sin(tempo * 1.7); if (p.rosto == Sexta.NORMAL) p.rosto = Sexta.CORADA; }
         if (d) modelo.desenha(t.px, LARG, alt, p, 131, alt * (janela ? .835f : .905f), .158f, 0, 16);
         else modelo.desenha(t.px, LARG, alt, p, LARG / 2f, pe(), esc(), pX * 12, janela ? 0 : 3);
+        p.rz[Modelo.RAIZ] = zRaiz;
         if (vida.fazendoMala() && !d) mala(janela ? 40 : 46, Math.round(alt * (janela ? .83f : .95f)), 2);
         for (int i = part.size() - 1; i >= 0; i--) {
             float[] q = part.get(i); q[0] += q[2] * dt; q[1] += q[3] * dt; q[4] -= dt; if (q[4] <= 0) { part.remove(i); continue; }

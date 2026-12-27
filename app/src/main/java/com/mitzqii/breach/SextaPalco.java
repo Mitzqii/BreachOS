@@ -58,7 +58,7 @@ final class SextaPalco implements SensorEventListener {
         if (falhou) return null; if (modelos[k] != null) return modelos[k];
         try {
             int[] l = new int[1];
-            if (tex == null) { int[][] t = new int[9][], r = new int[8][]; for (int i = 0; i < 9; i++) { t[i] = imagem(c, "p" + i, l); texW[i] = l[0]; } for (int i = 0; i < 8; i++) { r[i] = imagem(c, "e" + i, l); caraW = l[0]; } caras = r; tex = t; }
+            if (tex == null) { int[][] t = new int[9][], r = new int[Sexta.CARAS][]; for (int i = 0; i < 9; i++) { t[i] = imagem(c, "p" + i, l); texW[i] = l[0]; } for (int i = 0; i < Sexta.CARAS; i++) { r[i] = imagem(c, "e" + i, l); caraW = l[0]; } caras = r; tex = t; }
             int[][] t = java.util.Arrays.copyOf(tex, 10); int[] w = java.util.Arrays.copyOf(texW, 10); if (k > 0) { t[9] = imagem(c, "r" + k, l); w[9] = l[0]; }
             ByteArrayOutputStream m = new ByteArrayOutputStream(320_000);
             try (InputStream s = c.getAssets().open("sexta/" + (k == 0 ? "sexta" : "s" + k) + ".txt")) { byte[] q = new byte[16384]; int n; while ((n = s.read(q)) > 0) m.write(q, 0, n); }
@@ -70,7 +70,7 @@ final class SextaPalco implements SensorEventListener {
 
     private final Context ctx; private final boolean janela; private final Saida saida;
     private final SensorManager sm; private final KeyguardManager km; private final Calendar cal = Calendar.getInstance();
-    private SextaCena cena; private boolean ligado, morto; private int larg, alt; private final android.media.AudioManager am; private boolean tocava; private long ultimoOuvido, ultimo, ultimoSave, ultimoTranco; private int trancos; private float ix, iy;
+    private SextaCena cena; private boolean ligado, morto; private int larg, alt; private final android.media.AudioManager am; private final android.os.PowerManager pm; private boolean poupando; private float media; private boolean tocava; private long ultimoOuvido, ultimo, ultimoSave, ultimoTranco; private int trancos; private float ix, iy;
     private final Runnable passo = this::passo;
 
     private final BroadcastReceiver rec = new BroadcastReceiver() {
@@ -84,7 +84,7 @@ final class SextaPalco implements SensorEventListener {
 
     SextaPalco(Context c, boolean janela, boolean ouveTela, Saida s) {
         ctx = c.getApplicationContext(); this.janela = janela; saida = s;
-        am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE); sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE); km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE); economico = ctx.getSharedPreferences("sexta", 0).getBoolean("economico", false); am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE); sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE); km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         if (ouveTela) { f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_SCREEN_ON); }
         Intent i = ctx.registerReceiver(rec, f, null, fio()); if (i != null) fio().post(() -> bateria(i));
@@ -122,9 +122,17 @@ final class SextaPalco implements SensorEventListener {
 
     /** Música tocando em qualquer player (duas checagens seguidas, pra não dançar com bipe) e a data de hoje. */
     private void ouve() {
-        boolean on = am != null && am.isMusicActive(); cena.musica = on && tocava; tocava = on;
+        boolean on = am != null && am.isMusicActive(); cena.musica = on && tocava; tocava = on; poupando = pm != null && pm.isPowerSaveMode();
         cena.semana = cal.get(Calendar.DAY_OF_WEEK); cena.diaMes = cal.get(Calendar.DAY_OF_MONTH); cena.mes = cal.get(Calendar.MONTH) + 1; cena.dia = cal.get(Calendar.YEAR) * 400 + cal.get(Calendar.DAY_OF_YEAR);
     }
+
+    /** Milissegundos por quadro: ~30/s em ação, ~24/s à toa, 9/s dormindo. Recua sozinho se o celular suar, na bateria baixa ou no modo econômico. */
+    private long ritmo() {
+        if (cena.dorme() || cena.vida.fora()) return 110;
+        if (economico || poupando || cena.vida.bateria <= 15 && !cena.vida.carregando) return 66;
+        return Math.min(80, Math.max(cena.agitada() ? 33 : 42, (long) (media * 1.8f)));
+    }
+    static volatile boolean economico;
 
     private void passo() {
         if (!ligado || morto || cena == null) return;
@@ -132,7 +140,7 @@ final class SextaPalco implements SensorEventListener {
         cal.setTimeInMillis(agora); cena.incX = ix; cena.incY = iy; if (agora - ultimoOuvido > 1500 || agora < ultimoOuvido) { ultimoOuvido = agora; ouve(); }
         cena.quadro(dt, agora, cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f); saida.quadro(cena);
         if (agora - ultimoSave > 30_000 || agora < ultimoSave) { ultimoSave = agora; salvar(ctx); }
-        long gasto = SystemClock.uptimeMillis() - m; fio.postDelayed(passo, Math.max(12, (cena.dorme() ? 140 : 62) - gasto));
+        long gasto = SystemClock.uptimeMillis() - m; media += (gasto - media) * .1f; fio.postDelayed(passo, Math.max(8, ritmo() - gasto));
     }
     @Override public void onSensorChanged(SensorEvent e) {
         float x = e.values[0], y = e.values[1], z = e.values[2]; ix = Math.max(-1, Math.min(1, -x / 7f)); iy = Math.max(-1, Math.min(1, (y - 6.5f) / 9.8f));

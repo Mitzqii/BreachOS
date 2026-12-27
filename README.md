@@ -7,7 +7,7 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   (ou manualmente em Actions → Build APK → Run workflow). O APK sai em *Artifacts* → `BreachOS-apk`.
 - **Android Studio:** File → Open → pasta `BreachOS` → Build → Build APK(s).
 
-## Usar (v1.6)
+## Usar (v1.7)
 1. Instale o APK e aperte Home → escolha **BREACH//OS** → "Sempre".
 2. **Gavetas** (coluna da direita): QUICKHACKS, COMMS, MEDIA, NETRUN, ARCADE e NAV. Os apps são separados
    automaticamente; segure um app → "Mover para gaveta…" pra corrigir. **ACCESS ALL** (ou deslizar ↑) abre a lista completa.
@@ -34,6 +34,11 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   TÉRMICA, MATRIX e SCANNER; movimento KEN BURNS ou RESPIRAR.
 - **Surpresas**: toque duplo no relógio = Sandevistan; segure o terminal = minijogo Breach Protocol;
   CFG → Nome do netrunner.
+
+### Novidades da v1.7
+- **Mais de 500 falas**, por horário, dia da semana, datas, fome, sono, carência, atenção, bateria, roupa, comida e música. Palavrão só na janelinha.
+- **Animação mais lisa**: até 30 quadros por segundo, cabelo e casaco com balanço próprio, piscada em três tempos, boca mexendo ao falar.
+- **13 manias** quando está à toa e variações de tchau, bronca, festa, cansaço e dança. Fluidez ajustável no menu dela.
 
 ### Novidades da v1.6 (segure a janelinha da Sexta pra abrir o menu)
 - **Geladeira**: a comida agora acaba. Uma compra grátis por dia; o resto vem dos minigames.

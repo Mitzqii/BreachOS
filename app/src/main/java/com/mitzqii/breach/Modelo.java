@@ -5,20 +5,20 @@ import java.util.StringTokenizer;
 
 /** Malha da Sexta: esqueleto e desenho 3D por software, sem Android (dá pra testar no PC). */
 final class Modelo {
-    static final int OSSOS = 17, RAIZ = 0, TRONCO = 1, CABECA = 2, BE = 3, AE = 4, BD = 5, AD = 6, CE = 7, PE = 8, CD = 9, PD = 10, SAIA = 11, PANO = 12, RABO = 13, COPO = 14, CAMA = 15, LANCHE = 16;
-    static final int[] PAI = {-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 0, 11, 2, 6, -1, 6};
-    static final float[][] PIV = {{0, 740, 0}, {0, 520, 40}, {0, 262, 15}, {98, 328, -10}, {126, 512, -30}, {-98, 328, -10}, {-126, 512, -30}, {62, 740, 15}, {86, 972, 8}, {-62, 740, 15}, {-86, 972, 8}, {0, 570, 20}, {0, 590, 20}, {94, 222, -62}, {-180, 800, -50}, {0, 1430, 0}, {-180, 800, -50}};
+    static final int OSSOS = 18, RAIZ = 0, TRONCO = 1, CABECA = 2, BE = 3, AE = 4, BD = 5, AD = 6, CE = 7, PE = 8, CD = 9, PD = 10, SAIA = 11, PANO = 12, RABO = 13, COPO = 14, CAMA = 15, LANCHE = 16, CELULAR = 17;
+    static final int[] PAI = {-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 0, 11, 2, 6, -1, 6, 6};
+    static final float[][] PIV = {{0, 740, 0}, {0, 520, 40}, {0, 262, 15}, {98, 328, -10}, {126, 512, -30}, {-98, 328, -10}, {-126, 512, -30}, {62, 740, 15}, {86, 972, 8}, {-62, 740, 15}, {-86, 972, 8}, {0, 570, 20}, {0, 590, 20}, {94, 222, -62}, {-180, 800, -50}, {0, 1430, 0}, {-180, 800, -50}, {-180, 800, -50}};
     static final int ROSTO = 4;
 
     /** Pose: rotações em graus por osso, deslocamento da raiz e adereços. */
     static final class Pose {
         final float[] rx = new float[OSSOS], ry = new float[OSSOS], rz = new float[OSSOS];
-        float dx, dy, dz; int rosto; boolean copo, cama, lanche;
-        void zera() { Arrays.fill(rx, 0); Arrays.fill(ry, 0); Arrays.fill(rz, 0); dx = dy = dz = 0; rosto = 0; copo = cama = lanche = false; }
+        float dx, dy, dz; int rosto; boolean copo, cama, lanche, celular;
+        void zera() { Arrays.fill(rx, 0); Arrays.fill(ry, 0); Arrays.fill(rz, 0); dx = dy = dz = 0; rosto = 0; copo = cama = lanche = celular = false; }
         void r(int o, float x, float y, float z) { rx[o] = x; ry[o] = y; rz[o] = z; }
         void mistura(Pose a, Pose b, float t) {
             for (int i = 0; i < OSSOS; i++) { rx[i] = a.rx[i] + (b.rx[i] - a.rx[i]) * t; ry[i] = a.ry[i] + (b.ry[i] - a.ry[i]) * t; rz[i] = a.rz[i] + (b.rz[i] - a.rz[i]) * t; }
-            dx = a.dx + (b.dx - a.dx) * t; dy = a.dy + (b.dy - a.dy) * t; dz = a.dz + (b.dz - a.dz) * t; rosto = b.rosto; copo = t > 0.5f ? b.copo : a.copo; cama = t > 0.5f ? b.cama : a.cama; lanche = t > 0.5f ? b.lanche : a.lanche;
+            dx = a.dx + (b.dx - a.dx) * t; dy = a.dy + (b.dy - a.dy) * t; dz = a.dz + (b.dz - a.dz) * t; rosto = b.rosto; copo = t > 0.5f ? b.copo : a.copo; cama = t > 0.5f ? b.cama : a.cama; lanche = t > 0.5f ? b.lanche : a.lanche; celular = t > 0.5f ? b.celular : a.celular;
         }
     }
 
@@ -63,7 +63,7 @@ final class Modelo {
         Arrays.fill(zb, 0, w * h, -1e9f);
         double A = Math.toRadians(yaw), B = Math.toRadians(pitch); float ca = (float) Math.cos(A), sa = (float) Math.sin(A), cp = (float) Math.cos(B), sp = (float) Math.sin(B);
         for (int t = 0; t < n; t++) {
-            int o = osso[t]; if (o == COPO && !p.copo || o == CAMA && !p.cama || o == LANCHE && !p.lanche) continue;
+            int o = osso[t]; if (o == COPO && !p.copo || o == CAMA && !p.cama || o == LANCHE && !p.lanche || o == CELULAR && !p.celular) continue;
             float[] b = m[o]; int q = t * 15;
             float x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
             for (int k = 0; k < 3; k++) {

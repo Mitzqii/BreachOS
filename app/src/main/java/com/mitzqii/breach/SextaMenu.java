@@ -28,9 +28,9 @@ final class SextaMenu {
 
     void menu() {
         sfx.play(Sfx.MENU);
-        String[] i = {"Geladeira", "Minigames", "Guarda-roupa", "Ficha da Sexta", "Álbum de fracassos", "Drink favorito", "Seu aniversário", "Colocar na tela de bloqueio", "Testar a fuga", "Esconder a janelinha"};
+        String[] i = {"Geladeira", "Minigames", "Guarda-roupa", "Ficha da Sexta", "Álbum de fracassos", "Drink favorito", "Seu aniversário", "Colocar na tela de bloqueio", "Testar a fuga", "Fluidez", "Esconder a janelinha"};
         caixa("SEXTA.LIVE").setItems(i, (d, w) -> { switch (w) {
-            case 0: geladeira(); break; case 1: jogos(); break; case 2: roupa(); break; case 3: ficha(); break; case 4: album(); break; case 5: drink(); break; case 6: aniversario(); break; case 7: casa.bloqueio(); break; case 8: testaFuga(); break; default: casa.esconder(); } }).show();
+            case 0: geladeira(); break; case 1: jogos(); break; case 2: roupa(); break; case 3: ficha(); break; case 4: album(); break; case 5: drink(); break; case 6: aniversario(); break; case 7: casa.bloqueio(); break; case 8: testaFuga(); break; case 9: fluidez(); break; default: casa.esconder(); } }).show();
     }
     /** Botões da janelinha. */
     void botao(int b) {
@@ -79,6 +79,7 @@ final class SextaMenu {
     }
     private void drink() { le(v -> v.drink, at -> { int k = java.util.Arrays.asList(DRINKS).indexOf(at); caixa("DRINK DE VOCÊS").setSingleChoiceItems(DRINKS, k, (d, w) -> { sfx.play(Sfx.GRANT); SextaPalco.muda(a, v -> v.drink = DRINKS[w]); d.dismiss(); }).setNegativeButton("Fechar", null).show(); }); }
     private void aniversario() { le(v -> new int[]{v.nivDia, v.nivMes}, n -> new DatePickerDialog(a, R.style.Theme_Breach_Dialog, (p, y, m, d) -> { SextaPalco.muda(a, v -> { v.nivDia = d; v.nivMes = m + 1; }); aviso("Anotado. Ela vai cobrar bolo."); }, 2000, n[1] > 0 ? n[1] - 1 : 0, n[0] > 0 ? n[0] : 1).show()); }
+    private void fluidez() { caixa("FLUIDEZ").setSingleChoiceItems(new String[]{"Lisinha (até 30 quadros por segundo)", "Econômica (15, gasta menos bateria)"}, SextaPalco.economico ? 1 : 0, (d, w) -> { sfx.play(Sfx.GRANT); SextaPalco.economico = w == 1; a.getSharedPreferences("sexta", 0).edit().putBoolean("economico", w == 1).apply(); d.dismiss(); }).setNegativeButton("Fechar", null).show(); }
     private void testaFuga() { caixa("TESTAR A FUGA").setMessage("Ela foge agora, de mentirinha mas com raiva de verdade. Conta como fuga no álbum e ela cobra o resgate pra voltar.").setPositiveButton("Ser horrível", (d, w) -> SextaPalco.muda(a, v -> v.fugir(System.currentTimeMillis()))).setNegativeButton("Coitada", null).show(); }
     private void ficha() {
         sfx.play(Sfx.MENU);
