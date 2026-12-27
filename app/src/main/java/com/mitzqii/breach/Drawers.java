@@ -57,11 +57,21 @@ final class Drawers {
                 } catch (NumberFormatException ignored) {}
             }
         }
-        if (list.isEmpty() || byId(QUICK) == null) {
-            List<D> d = defaults();
-            if (list.isEmpty()) list.addAll(d);
-            else list.add(0, d.get(0));
-        }
+        // primeira vez (nada salvo): gavetas de fábrica. Depois disso, respeita o que o usuário deixou.
+        if (raw == null) list.addAll(defaults());
+    }
+
+    /** Gavetas de fábrica que foram apagadas (pra poder restaurar). */
+    List<D> missingDefaults() {
+        List<D> out = new ArrayList<>();
+        for (D d : defaults()) if (!has(d.id)) out.add(d);
+        return out;
+    }
+
+    void restore(D d) {
+        if (has(d.id)) return;
+        list.add(Math.min(d.id, list.size()), d);
+        save();
     }
 
     void save() {
@@ -100,7 +110,6 @@ final class Drawers {
     }
 
     void remove(int id) {
-        if (id == QUICK) return;
         int i = indexOf(id);
         if (i >= 0) list.remove(i);
         save();

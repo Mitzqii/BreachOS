@@ -100,6 +100,8 @@ public class MainActivity extends Activity {
     static final int G_QUICK = Drawers.QUICK, G_COMMS = Drawers.COMMS, G_MEDIA = Drawers.MEDIA,
             G_NETRUN = Drawers.NETRUN, G_ARCADE = Drawers.ARCADE, G_NAV = Drawers.NAV;
     private static final int VISIBLE_DRAWERS = 6;
+    /** Valor salvo em "grp:app" quando o app foi tirado de todas as gavetas. */
+    private static final int NO_DRAWER = -2;
     private Drawers drawers;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -501,6 +503,10 @@ public class MainActivity extends Activity {
             x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             editDrawer(null);
         });
+        plus.setOnLongClickListener(x -> {
+            restoreDefaultsMenu();
+            return true;
+        });
         plus.setAlpha(0.7f);
         deckList.addView(plus, new LinearLayout.LayoutParams(MATCH, deckBtnH > 0 ? deckBtnH : dp(54)));
         applyDeckHeights();
@@ -529,7 +535,7 @@ public class MainActivity extends Activity {
                 "Renomear",
                 canUp ? "Mover para cima ▲" : "Mover para cima ▲  (já é a primeira)",
                 canDown ? "Mover para baixo ▼" : "Mover para baixo ▼  (já é a última)",
-                id == G_QUICK ? "Apagar  (os QUICKHACKS não podem ser apagados)" : "Apagar",
+                "Apagar",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
                 .setTitle(dr.code + " // " + dr.name)
@@ -537,8 +543,29 @@ public class MainActivity extends Activity {
                     if (which == 0) editDrawer(dr);
                     else if (which == 1 && canUp) { drawers.move(id, -1); sfx.play(Sfx.TAP); buildDeck(); }
                     else if (which == 2 && canDown) { drawers.move(id, 1); sfx.play(Sfx.TAP); buildDeck(); }
-                    else if (which == 3 && id != G_QUICK) confirmDeleteDrawer(dr);
+                    else if (which == 3) confirmDeleteDrawer(dr);
                     else sfx.play(Sfx.DENY);
+                })
+                .show();
+    }
+
+    private void restoreDefaultsMenu() {
+        final List<Drawers.D> miss = drawers.missingDefaults();
+        if (miss.isEmpty()) {
+            sfx.play(Sfx.DENY);
+            Toast.makeText(this, "Todas as gavetas de fábrica já estão aqui", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        sfx.play(Sfx.MENU);
+        String[] items = new String[miss.size()];
+        for (int i = 0; i < miss.size(); i++) items[i] = miss.get(i).code + "  " + miss.get(i).name;
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("RESTAURAR GAVETA DE FÁBRICA")
+                .setItems(items, (d2, w) -> {
+                    drawers.restore(miss.get(w));
+                    sfx.play(Sfx.GRANT);
+                    buildDeck();
+                    refreshAfterChange();
                 })
                 .show();
     }
@@ -547,7 +574,9 @@ public class MainActivity extends Activity {
         sfx.play(Sfx.DENY);
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
                 .setTitle("APAGAR " + dr.name + "?")
-                .setMessage("Os apps não são desinstalados: eles só saem desta gaveta e continuam no ACCESS ALL.")
+                .setMessage(dr.id == G_QUICK
+                        ? "Os apps fixados não são desinstalados. Se quiser a gaveta de volta: segure o '+ NOVA GAVETA'."
+                        : "Os apps não são desinstalados: eles só saem desta gaveta e continuam no ACCESS ALL.")
                 .setPositiveButton("Apagar", (d2, w) -> {
                     if (openGroup == dr.id) closeGaveta(false);
                     SharedPreferences.Editor e = prefs.edit();
@@ -667,7 +696,7 @@ public class MainActivity extends Activity {
         gList.setOverScrollMode(View.OVER_SCROLL_NEVER);
         gList.setOnItemClickListener((p, v, pos, id) -> launch(gAdapter.getItem(pos), v));
         gList.setOnItemLongClickListener((p, v, pos, id) -> {
-            showAppMenu(gAdapter.getItem(pos));
+            showAppMenu(gAdapter.getItem(pos), openGroup);
             return true;
         });
         AnimationSet set = new AnimationSet(true);
@@ -801,6 +830,7 @@ public class MainActivity extends Activity {
     /** Gaveta do app: a escolhida na mão (se ainda existir), senão a automática (se existir), senão nenhuma. */
     private int groupOf(AppEntry a) {
         int o = prefs.getInt("grp:" + a.key, -1);
+        if (o == NO_DRAWER) return -1;
         if (o > 0 && drawers.has(o)) return o;
         return drawers.has(a.autoGroup) ? a.autoGroup : -1;
     }
@@ -924,7 +954,7 @@ public class MainActivity extends Activity {
         list.setPadding(0, 0, 0, dp(24));
         list.setOnItemClickListener((p, v, pos, id) -> launch(adapter.getItem(pos), v));
         list.setOnItemLongClickListener((p, v, pos, id) -> {
-            showAppMenu(adapter.getItem(pos));
+            showAppMenu(adapter.getItem(pos), -1);
             return true;
         });
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -1211,20 +1241,34 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showAppMenu(final AppEntry a) {
+    /** ctx = gaveta de onde o app foi segurado (-1 = lista completa). */
+    private void showAppMenu(final AppEntry a, final int ctx) {
         if (a == null) return;
         sfx.play(Sfx.MENU);
         final boolean fav = favKeys().contains(a.key);
-        String[] items = {
-                fav ? "Remover dos QUICKHACKS" : "Fixar nos QUICKHACKS",
-                "Mover para gaveta…  (agora: " + groupName(groupOf(a)) + ")",
-                "Info do app",
-                "Desinstalar",
-        };
+        final boolean hasQuick = drawers.has(G_QUICK);
+        final List<String> items = new ArrayList<>();
+        final List<Integer> acts = new ArrayList<>();
+        if (ctx >= 0) {
+            items.add("✕ Remover desta gaveta (" + groupName(ctx) + ")");
+            acts.add(9);
+        }
+        if (hasQuick && ctx != G_QUICK) {
+            items.add(fav ? "Remover dos " + groupName(G_QUICK) : "Fixar nos " + groupName(G_QUICK));
+            acts.add(0);
+        }
+        items.add("Mover para gaveta…  (agora: " + groupName(groupOf(a)) + ")");
+        acts.add(1);
+        items.add("Info do app");
+        acts.add(2);
+        items.add("Desinstalar");
+        acts.add(3);
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
                 .setTitle(a.labelUpper)
-                .setItems(items, (dlg, which) -> {
-                    if (which == 0) toggleFav(a);
+                .setItems(items.toArray(new String[0]), (dlg, w) -> {
+                    int which = acts.get(w);
+                    if (which == 9) removeFromDrawer(a, ctx);
+                    else if (which == 0) toggleFav(a);
                     else if (which == 1) showMoveMenu(a);
                     else if (which == 2) {
                         try {
@@ -1242,19 +1286,32 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void removeFromDrawer(AppEntry a, int ctx) {
+        if (ctx == G_QUICK) {
+            if (favKeys().contains(a.key)) toggleFav(a);
+            return;
+        }
+        prefs.edit().putInt("grp:" + a.key, NO_DRAWER).apply();
+        sfx.play(Sfx.CLOSE);
+        Toast.makeText(this, a.label + " saiu da gaveta (continua no ACCESS ALL)", Toast.LENGTH_SHORT).show();
+        refreshAfterChange();
+    }
+
     private void showMoveMenu(final AppEntry a) {
         final List<Drawers.D> targets = new ArrayList<>();
         for (Drawers.D d : drawers.list) if (d.id != G_QUICK) targets.add(d);
-        final String[] opts = new String[targets.size() + 1];
+        final String[] opts = new String[targets.size() + 2];
         for (int i = 0; i < targets.size(); i++) opts[i] = targets.get(i).code + "  " + targets.get(i).name;
         opts[targets.size()] = "AUTOMÁTICO  (" + groupName(drawers.has(a.autoGroup) ? a.autoGroup : -1) + ")";
+        opts[targets.size() + 1] = "NENHUMA  (só no ACCESS ALL)";
         int cur = prefs.getInt("grp:" + a.key, -1);
-        int checked = targets.size();
+        int checked = cur == NO_DRAWER ? targets.size() + 1 : targets.size();
         for (int i = 0; i < targets.size(); i++) if (targets.get(i).id == cur) checked = i;
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
                 .setTitle("MOVER " + a.labelUpper)
                 .setSingleChoiceItems(opts, checked, (dlg, which) -> {
                     if (which == targets.size()) prefs.edit().remove("grp:" + a.key).apply();
+                    else if (which == targets.size() + 1) prefs.edit().putInt("grp:" + a.key, NO_DRAWER).apply();
                     else prefs.edit().putInt("grp:" + a.key, targets.get(which).id).apply();
                     sfx.play(Sfx.GRANT);
                     dlg.dismiss();
