@@ -8,10 +8,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -21,17 +17,17 @@ import android.view.WindowManager;
 import java.util.Calendar;
 
 /** Tela cheia dos minigames da Sexta. */
-public final class SextaJogo extends Activity implements SensorEventListener {
+public final class SextaJogo extends Activity {
     static final String TIPO = "tipo";
     private static final String[][] REGRA = {
-        {"Incline o celular ou arraste o dedo.", "Pegue rango, fuja dos BOLETOS.", "A cada 4 pontos, 1 item pra geladeira."},
+        {"Segure as setinhas pra correr.", "Encha a cesta, fuja dos BOLETOS.", "A cada 4 pontos, 1 item pra geladeira."},
         {"Toque pra pular. Toque no ar pra pular de novo.", "Pegue rango e pule os BOLETOS.", "4 itens ou 250 metros = 1 pra geladeira."}};
-    private int tipo; private Modelo modelo; private boolean fora, erro; private SextaGame g; private Sfx sfx; private Quadro v; private boolean ativo, jogando, pago; private int[] ganhos; private int recorde; private boolean bateu; private long acabou; private SensorManager sm;
+    private int tipo; private Modelo modelo; private boolean fora, erro; private SextaGame g; private Sfx sfx; private Quadro v; private boolean ativo, jogando, pago; private int[] ganhos; private int recorde; private boolean bateu; private long acabou;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); tipo = Math.max(0, Math.min(1, getIntent().getIntExtra(TIPO, 0)));
         SharedPreferences p = getSharedPreferences("breach", MODE_PRIVATE); Fx.apply(Fx.read(p));
-        sfx = new Sfx(this, p); sfx.enabled = p.getBoolean("sfx", true); sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+        sfx = new Sfx(this, p); sfx.enabled = p.getBoolean("sfx", true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); v = new Quadro(this); setContentView(v); telaCheia();
         SextaPalco.fio().post(() -> {
             Modelo m = SextaPalco.copia(this, 0); SextaVida a = SextaPalco.vida(this); boolean f = a.fora(); int rec = tipo == 0 ? a.recPega : a.recLaje;
@@ -40,11 +36,9 @@ public final class SextaJogo extends Activity implements SensorEventListener {
     }
     @SuppressWarnings("deprecation") private void telaCheia() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE); }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) telaCheia(); }
-    @Override protected void onResume() { super.onResume(); ativo = true; Sensor s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (s != null) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME); v.ultimo = 0; v.invalidate(); }
-    @Override protected void onPause() { ativo = false; sm.unregisterListener(this); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); ativo = true; v.ultimo = 0; v.invalidate(); }
+    @Override protected void onPause() { ativo = false; super.onPause(); }
     @Override protected void onDestroy() { sfx.release(); super.onDestroy(); }
-    @Override public void onSensorChanged(SensorEvent e) { if (g != null) g.inclina = -e.values[0] / 7f; }
-    @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     private void novo() {
         if (modelo == null || v.getWidth() == 0) { v.invalidate(); return; }
@@ -64,6 +58,11 @@ public final class SextaJogo extends Activity implements SensorEventListener {
         }
         @Override protected void onSizeChanged(int w, int h, int a, int b) { dst.set(0, 0, w, h); if (modelo != null && !jogando) novo(); }
         private void cabe(Canvas c, String s, float x, float y, Paint p, float max) { float t = p.getTextSize(), w = p.measureText(s); if (w > max) p.setTextSize(t * max / w); c.drawText(s, x, y, p); p.setTextSize(t); }
+        private void seta(Canvas c, int lado) {
+            float w = getWidth(), h = getHeight(), alt = Math.min(92 * d, h * .13f), y1 = h - 22 * d, y0 = y1 - alt, x0 = lado < 0 ? 16 * d : w / 2 + 8 * d, x1 = lado < 0 ? w / 2 - 8 * d : w - 16 * d, m = (x0 + x1) / 2, k = alt * .24f; boolean on = jogando && g.dir == lado;
+            Widgets.chamfer(path, x0, y0, x1, y1, 12 * d); solid.setColor(on ? Fx.PRI : 0xB80A0714); c.drawPath(path, solid); c.drawPath(path, linha);
+            path.reset(); path.moveTo(m + lado * k * 1.2f, (y0 + y1) / 2); path.lineTo(m - lado * k * .8f, (y0 + y1) / 2 - k); path.lineTo(m - lado * k * .8f, (y0 + y1) / 2 + k); path.close(); solid.setColor(on ? Fx.ON_PRI : Fx.PRI); c.drawPath(path, solid);
+        }
         private void caixa(Canvas c, float x0, float y0, float x1, float y1) { Widgets.chamfer(path, x0, y0, x1, y1, 12 * d); solid.setColor(0xE60A0714); c.drawPath(path, solid); c.drawPath(path, linha); }
 
         @Override protected void onDraw(Canvas c) {
@@ -78,6 +77,7 @@ public final class SextaJogo extends Activity implements SensorEventListener {
             bmp.setPixels(g.t.px, 0, SextaGame.LARG, 0, 0, SextaGame.LARG, g.alt); c.drawBitmap(bmp, null, dst, pixel);
             float top = 40 * d; medio.setColor(0xFFFFFFFF); medio.setShadowLayer(3 * d, 0, 0, 0xFF000000); grande.setShadowLayer(3 * d, 0, 0, 0xFF000000);
             if (jogando) { c.drawText(tipo == 0 ? g.pontos + "" : (int) g.metros + "m", m, top + 24 * d, grande); c.drawText(tipo == 0 ? String.format(java.util.Locale.US, "%.0fs", Math.ceil(g.resta)) : g.pegos + " itens", m, top + 44 * d, medio); }
+            if (tipo == 0 && !(jogando && g.fim)) { seta(c, -1); seta(c, 1); }
             float x0 = 24 * d, x1 = w - 24 * d, L = x1 - x0 - 28 * d;
             if (!jogando) {
                 float y = h * .26f; caixa(c, x0, y, x1, y + 206 * d); cabe(c, SextaGame.NOME[tipo], m, y + 42 * d, grande, L); menor.setColor(0xFFD8D2EA);
@@ -93,10 +93,13 @@ public final class SextaJogo extends Activity implements SensorEventListener {
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (g == null) { if (erro && e.getActionMasked() == MotionEvent.ACTION_UP) finish(); return true; } int a = e.getActionMasked();
-            if (!jogando) { if (a == MotionEvent.ACTION_UP) { sfx.play(Sfx.OPEN); jogando = true; ultimo = 0; g.dedo = -1; invalidate(); } return true; }
+            if (!jogando) { if (a == MotionEvent.ACTION_UP) { sfx.play(Sfx.OPEN); jogando = true; ultimo = 0; g.dir = 0; invalidate(); } return true; }
             if (g.fim) { if (a == MotionEvent.ACTION_UP && SystemClock.uptimeMillis() - acabou > 500) { if (b1.contains(e.getX(), e.getY())) novo(); else if (b2.contains(e.getX(), e.getY())) finish(); } return true; }
             if (tipo == 1) { if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) g.toque(); }
-            else g.dedo = a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL ? -1 : e.getX() * SextaGame.LARG / getWidth();
+            else { // vale o último dedo que encostou numa setinha
+                int d = 0; if (a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL) for (int i = 0; i < e.getPointerCount(); i++) if (!(a == MotionEvent.ACTION_POINTER_UP && i == e.getActionIndex()) && e.getY(i) > getHeight() * .55f) d = e.getX(i) < getWidth() / 2f ? -1 : 1;
+                g.dir = d;
+            }
             return true;
         }
     }

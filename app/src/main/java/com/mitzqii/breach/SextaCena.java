@@ -85,10 +85,11 @@ final class SextaCena {
         int[] e = EFEITO[i]; vida.soma(RANGO, e[0]); vida.soma(SONO, e[1]); vida.soma(CARINHO, e[2]);
         if (i == DRINK) vida.drinks++; if (i == AGUA) vida.drinks = Math.max(0, vida.drinks - 1);
         if (!liquido && vida.digestao <= 0) vida.digestao = 90;
-        faz(liquido ? Sexta.BEBE : Sexta.COME, liquido ? 5 : 4.8f);
+        corpo.item = i; corpo.liquido = corDrink(vida.drink); faz(liquido ? Sexta.BEBE : Sexta.COME, liquido ? 5 : 4.8f);
         fala(liquido || i == PUDIM || r.nextInt(2) == 0 ? "i_" + i : "i_comida", 3.4f);
         return true;
     }
+    static int corDrink(String d) { switch (d) { case "Gin tônica": return 0xBFE8F4; case "Cerveja": return 0xF2B632; case "Vinho": return 0x8E1F3F; case "Cuba libre": return 0x6B3A22; case "Batida de coco": return 0xF4EDE0; case "Mojito": return 0x7FD69A; case "Soju": return 0xC8F0D8; default: return 0x9BE07A; } }
     void limpar() { if (vida.lixo == 0 || vida.fora()) return; vida.interage(agora); vida.lixo = 0; vida.soma(CARINHO, 5); faz(Sexta.FESTA, 1.8f); fala("limpou", 3); }
 
     private void faz(int a, float seg) { if (a == corpo.acao && a != Sexta.PARADA) { acaoT = seg; return; } corpo.faz(a); acaoT = seg; }

@@ -19,6 +19,8 @@ final class Sexta {
     int acao = PARADA, var, mania; private float t, mix = 1, tm, proxMania = 5, lado = 1, vidaT;
     /** Humor pra escolher manias: 0 normal, 1 com sono, 2 carente ou entediada, 3 contente. */
     int humor; boolean falando;
+    /** O que está na mão ao comer ou beber, a cor do drink, e o embalo da corrida. */
+    boolean caindo; int item = 0, liquido = 0x9BE07A; float ritmo = 1, vy; int pulos; private float fase, giroT = 9, pouso;
     // mola do rabo de cavalo e do casaco
     private float hz, hx, vhz, vhx, pz, px_, vpz, vpx, antZ, antX, antDx, antDy, vdy; private boolean solto = true;
     private float pisca = 2, abre; private final float[] ax_ = new float[OSSOS], az_ = new float[OSSOS];
@@ -31,7 +33,7 @@ final class Sexta {
         guarda(); acao = a; var = v; t = 0; mania = M_NADA; proxMania = 3 + r.nextFloat() * 4; lado = r.nextBoolean() ? 1 : -1; if (a == DORME || de.cama) { mix = 1; solto = true; }
     }
     void faze(int m) { guarda(); mania = m; tm = 0; lado = r.nextBoolean() ? 1 : -1; }
-    private void guarda() { de.mistura(pose, pose, 0); de.copo = pose.copo; de.lanche = pose.lanche; de.celular = pose.celular; de.cama = pose.cama; mix = 0; de.ry[RAIZ] = ((de.ry[RAIZ] + 180) % 360 + 360) % 360 - 180; }
+    private void guarda() { de.mistura(pose, pose, 0); de.item = pose.item; de.tam = pose.tam; de.cesta = pose.cesta; de.celular = pose.celular; de.cama = pose.cama; mix = 0; de.ry[RAIZ] = ((de.ry[RAIZ] + 180) % 360 + 360) % 360 - 180; }
 
     static float sen(float t, float periodo) { return (float) Math.sin(t * 2 * Math.PI / periodo); }
     static float suave(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
@@ -59,13 +61,14 @@ final class Sexta {
             case FESTA: festa(p); break;
             case BEBE: {
                 float c = t % 5f, k = suave(c * 1.3f - .4f) * suave((3.5f - c) * 1.3f), g = k > .9f ? .5f + .5f * sen(t, .5f) : 0;
-                p.copo = true; p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + 70 * k + 3 * g, 0, -6 + 36 * k);
+                p.item = item; pose.liquido = liquido; p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + 70 * k + 3 * g, 0, -6 + 36 * k);
                 p.r(CABECA, 9 * k + 2 * g + olhaY * 6, olhaX * 14 * (1 - k), -9 + 9 * k); p.r(TRONCO, 3 * k, 0, 1.4f * bal); vai(p, BE, -8, 0, -30, .8f); vai(p, AE, 20, 0, 88, .8f);
                 p.rosto = k > .6f ? SONO : c > 4.3f ? CORADA : c > 3.4f ? SORRI : NORMAL; break; }
             case COME: {
-                float c = t % 2.4f, k = suave(c * 1.9f - .2f) * suave((1.9f - c) * 1.9f), m = sen(t, .3f);
-                p.lanche = true; p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + 70 * k, 0, -6 + 36 * k);
-                p.r(CABECA, -5 * k + (k < .4f ? 1.6f * m : 0), 0, -9 + 9 * k); soma(p, TRONCO, -2 * k, 0, 1.5f * sen(t, 1.2f)); p.rosto = k > .55f ? SONO : m > 0 ? FALA : SORRI; break; }
+                float c = t % 1.6f, k = suave(c * 2.6f - .15f) * suave((1.25f - c) * 2.6f), m = sen(t, .3f); int mordida = (int) ((t + .85f) / 1.6f);
+                p.item = item; p.tam = item <= 2 ? Math.max(.3f, 1 - mordida * .27f) : 1; boolean duas = item == 3 || item == 4;
+                p.r(BD, 10 - 8 * k, 0, 6 - 2 * k); p.r(AD, 72 + (item <= 2 ? 66 : 70) * k, 0, -6 + 36 * k); if (duas) { vai(p, BE, 16 + 4 * k, 0, 7, 1); vai(p, AE, 72 + 6 * k, 0, 9, 1); }
+                p.r(CABECA, -6 * k + (k < .4f ? 1.8f * m : 0), 0, -9 + 9 * k); soma(p, TRONCO, -2 * k, 0, 1.5f * sen(t, 1.2f)); p.rosto = k > .8f ? FALA : k > .3f ? SONO : m > 0 ? FALA : SORRI; break; }
             case CANSADA:
                 p.r(TRONCO, -7, 0, 2 * bal); p.r(BE, 9, 0, -2); p.r(BD, 9, 0, 2); p.r(AE, 6, 0, 0); p.r(AD, 6, 0, 0);
                 if (var == 0) { p.r(CABECA, -13 + 3 * resp, olhaX * 14, -7 + 3 * bal); p.rosto = t % 5f > 3.6f ? FECHADO : t % 5f > 2.9f ? SEMI : NORMAL; if (t % 11f > 8.2f) boceja(p, t % 11f - 8.2f, 2.8f); }
@@ -73,21 +76,22 @@ final class Sexta {
                 break;
             case TOCA: { float k = mola(t * 4.5f) * suave((1.5f - t) * 3.5f), bate = t > .32f && t < .6f ? sen(t - .32f, .56f) : 0; p.r(BD, 10 + 14 * bate, 0, 6 + 110 * k); p.r(AD, 12, 0, -4 + 50 * k); p.dy = -26 * k * Math.abs(sen(t, 1.2f)); soma(p, TRONCO, 0, 10 * k, 4 * k); p.rosto = t < .9f ? FELIZ : SORRI; break; }
             case DANCA: danca(p); break;
-            case CORRE: case PULA: {
-                float s = acao == PULA ? .9f : sen(t, .52f); p.dx = 0; p.dy = acao == PULA ? 0 : -16 * Math.abs(sen(t, .52f));
-                p.r(RAIZ, 0, 0, 0); p.r(TRONCO, -9, -8 * s, 0); p.r(CABECA, 6, 6 * s, -2); p.r(CE, 34 * s, 0, 0); p.r(CD, -34 * s, 0, 0); p.r(PE, -16 - 34 * Math.max(0, -s), 0, 0); p.r(PD, -16 - 34 * Math.max(0, s), 0, 0);
-                p.r(BE, -40 * s, 0, -8); p.r(AE, 80, 0, 6); p.r(BD, 40 * s, 0, 8); p.r(AD, 80, 0, -6); p.rosto = acao == PULA ? FALA : NORMAL; break; }
-            case PEGA: p.dx = 0; p.r(BD, 30, 0, 142 + 5 * sen(t, .4f)); p.r(AD, 20, 0, 16); p.r(BE, 30, 0, -142 + 5 * sen(t, .4f)); p.r(AE, 20, 0, -16); p.r(CABECA, 14, 0, 0); p.rosto = FALA; break;
+            case CORRE: { fase += dt * ritmo * 2 * (float) Math.PI / .56f; pouso = Math.max(0, pouso - dt * 5); p.dx = 0; p.r(RAIZ, 0, 0, 0); passada(p, fase, 1, true); if (pouso > 0) { p.dy += 34 * pouso; soma(p, TRONCO, -9 * pouso, 0, 0); } p.rosto = NORMAL; giroT = 9; break; }
+            case PULA: {
+                giroT += dt; pouso = 1; float cai = suave((vy + 120) / 420), g = suave(giroT / .42f); p.dx = p.dy = 0; p.r(RAIZ, 0, 0, 0); if (giroT < .42f) p.rx[RAIZ] = -360 * g; float enc = giroT < .42f ? (float) Math.sin(Math.min(1, giroT / .42f) * Math.PI) : 0;
+                p.r(CE, 58 - 24 * cai + 24 * enc, 0, 0); p.r(PE, -74 + 56 * cai - 34 * enc, 0, 0); p.r(CD, -30 + 34 * cai + 78 * enc, 0, 0); p.r(PD, -34 + 10 * cai - 62 * enc, 0, 0);
+                p.r(TRONCO, -12 + 8 * cai - 14 * enc, 0, 0); p.r(CABECA, 8 - 14 * cai, 0, 0); p.r(BE, 62 - 30 * cai, 0, -14 - 52 * cai); p.r(AE, 62 - 34 * cai, 0, 0); p.r(BD, -38 + 60 * cai, 0, 14 + 52 * cai); p.r(AD, 62 - 34 * cai, 0, 0); p.rosto = enc > .2f ? FELIZ : cai > .8f ? ASSUSTADA : FALA; break; }
+            case PEGA: { p.dx = 0; p.cesta = true; float a = Math.min(1, Math.abs(ritmo)); if (a > .05f) { fase += dt * (.5f + a) * 2 * (float) Math.PI / .5f; passada(p, fase, a, true); } else fase = 0; p.r(BD, 28, 0, 9); p.r(AD, 44, 0, -34); p.r(BE, 28, 0, -9); p.r(AE, 44, 0, 34); p.rx[TRONCO] = -4 * a; p.ry[TRONCO] = 0; p.r(CABECA, 13, 0, -3); p.rosto = FALA; break; }
             case DORME: {
                 float c = t % 23f, mexe = c > 17 && c < 19.5f ? (float) Math.sin((c - 17) / 2.5f * Math.PI) : 0;
                 p.cama = true; p.r(RAIZ, 0, 0, -90); p.dx = -10 + 5 * mexe * sen(t, .8f); p.dy = 470 + 6 * sen(t, 4.2f); p.dz = 0; p.r(TRONCO, 0, 0, 0); p.r(CABECA, 4 - 9 * mexe, 12 * mexe, 7 + 1.6f * sen(t - .4f, 4.2f) + 7 * mexe);
                 p.r(BE, 8, 0, 6); p.r(AE, 0, 0, 0); p.r(BD, 8, 0, -6); p.r(AD, 0, 0, 0); p.r(CE, 0, 0, 5); p.r(CD, 0, 0, -5); p.r(RABO, 0, 0, 50); p.rosto = SONO; break; }
-            case SUSTO: { float k = (float) Math.exp(-t * 2.2f); p.dy = -90 * (float) Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI)); float b = mola(t * 6); p.r(BD, 20 * b, 0, 40 * b); p.r(AD, 70 * b, 0, 20); p.r(BE, 20 * b, 0, -40 * b); p.r(AE, 70 * b, 0, -20); p.r(CABECA, 5, olhaX * 20, 3 * sen(t, .12f) * k); p.rosto = ASSUSTADA; if (t > 1.6f) faz(BRAVA); break; }
+            case SUSTO: { float k = (float) Math.exp(-t * 2.2f); p.dy = -90 * (float) Math.max(0, Math.sin(Math.min(1, t * 3) * Math.PI)); float b = mola(t * 6); p.r(BD, 20 * b, 0, 40 * b); p.r(AD, 70 * b, 0, 20); p.r(BE, 20 * b, 0, -40 * b); p.r(AE, 70 * b, 0, -20); p.r(CABECA, 5, olhaX * 20, 3 * sen(t, .12f) * k); p.rosto = ASSUSTADA; if (t > 1.6f && !p.cesta && !caindo) faz(BRAVA); break; }
             default:
         }
         if (!p.cama) { cara(p, dt); }
         for (int i = 0; i < OSSOS; i++) { ax_[i] = pose.rx[i]; az_[i] = pose.rz[i]; }
-        pose.mistura(de, p, suave(mix)); if (!pose.cama && !solto) { float m = Math.max(.02f, dt) * 620; for (int i = BE; i <= AD; i++) { pose.rx[i] = ax_[i] + lim(pose.rx[i] - ax_[i], m); pose.rz[i] = az_[i] + lim(pose.rz[i] - az_[i], m); } }
+        pose.mistura(de, p, suave(mix)); if (!pose.cama && !solto) { float m = Math.max(.02f, dt) * (acao == CORRE || acao == PULA ? 1100 : 620); for (int i = BE; i <= AD; i++) { pose.rx[i] = ax_[i] + lim(pose.rx[i] - ax_[i], m); pose.rz[i] = az_[i] + lim(pose.rz[i] - az_[i], m); } }
          if (mix >= .45f || acao == SUSTO) pose.rosto = p.rosto; else pose.rosto = de.rosto;
         molas(dt); return pose;
     }
@@ -104,6 +108,7 @@ final class Sexta {
     private void molas(float dt) {
         float z = pose.rz[CABECA] + pose.rz[TRONCO] + pose.rz[RAIZ], x = pose.rx[CABECA] + pose.rx[TRONCO], bz = pose.rz[RAIZ], az = pose.rz[RABO], ax = pose.rx[RABO];
         if (solto || pose.cama) { hz = az; hx = ax; pz = px_ = vhz = vhx = vpz = vpx = vdy = 0; solto = pose.cama; antZ = z; antX = x; antDx = pose.dx; antDy = pose.dy; return; }
+        if (acao == PULA) { x = antX; }
         float dz = lim(z - antZ, 25), dxr = lim(x - antX, 25), mov = lim(pose.dx - antDx, 40), sobe = lim(pose.dy - antDy, 60); antZ = z; antX = x; antDx = pose.dx; antDy = pose.dy;
         float acel = sobe - vdy; vdy = sobe;
         hz -= dz * .85f - mov * .5f; hx -= dxr * .7f; vhz += acel * 5.5f; pz -= dz * .35f - mov * .35f; vpx -= Math.abs(acel) * 3.5f;
@@ -111,6 +116,16 @@ final class Sexta {
         for (int i = 0; i < n; i++) { vhz += (-85 * (hz - az) - 6.5f * vhz) * h; hz += vhz * h; vhx += (-95 * (hx - ax) - 7.5f * vhx) * h; hx += vhx * h; vpz += (-70 * pz - 7 * vpz) * h; pz += vpz * h; vpx += (-90 * px_ - 8 * vpx) * h; px_ += vpx * h; }
         hz = lim(hz, 70); hx = lim(hx, 40); pz = lim(pz, 22); px_ = lim(px_, 20);
         pose.rz[RABO] = hz; pose.rx[RABO] = hx; pose.rz[PANO] += pz; pose.rx[PANO] += px_ - 2 * Math.abs(pose.rx[TRONCO]) * .1f;
+    }
+    /** Um giro no ar, pro segundo pulo. */
+    void cambalhota() { giroT = 0; }
+    /** Ciclo de corrida (ou caminhada). A altura do corpo sai do comprimento das pernas, então o pé de apoio fica no chão. */
+    private static void passada(Pose p, float f, float a, boolean corre) {
+        float s = (float) Math.sin(f), amp = (corre ? 35 : 21) * a, meio = (corre ? 9 : 3) * a, dobra = (corre ? 82 : 38) * a, b = (corre ? 9 : 4) * a; float[] alt = new float[2];
+        for (int k = 0; k < 2; k++) { double g = f + k * Math.PI; float cx = meio + amp * (float) Math.sin(g), fl = b + dobra * (float) Math.pow(Math.max(0, Math.cos(g + .45)), 1.4); p.r(k == 0 ? CE : CD, cx, 0, 0); p.r(k == 0 ? PE : PD, -fl, 0, 0); alt[k] = 332 * (float) Math.cos(Math.toRadians(cx)) + 458 * (float) Math.cos(Math.toRadians(cx - fl)); }
+        p.dy = 790 - Math.max(alt[0], alt[1]) - (corre ? 30 : 5) * a * s * s;
+        p.r(TRONCO, corre ? -13 * a : -2, -11 * a * s, 2 * a * s); p.ry[RAIZ] += 7 * a * s; p.r(CABECA, corre ? 9 * a : 0, 5 * a * s, -3);
+        float br = corre ? 46 : 20; p.r(BE, 6 - br * a * s, 0, -9); p.r(BD, 6 + br * a * s, 0, 9); p.r(AE, corre ? 88 - 14 * s : 16, 0, corre ? 14 : 3); p.r(AD, corre ? 88 + 14 * s : 16, 0, corre ? -14 : -3);
     }
     private static float lim(float v, float m) { return v < -m ? -m : v > m ? m : v; }
 
@@ -133,8 +148,7 @@ final class Sexta {
             case M_PISCA: vai(p, BD, 22, 0, 26, k); vai(p, AD, 20, 0, 134, k); soma(p, CABECA, 0, 0, -8 * k); soma(p, TRONCO, 0, 0, 4 * k); p.rosto = tm > .45f && tm < 1.7f ? PISCA : SORRI; break;
             case M_ANDA: {
                 float q = tm / d, onde, giro; if (q < .32f) { onde = suave(q / .32f); giro = 1; } else if (q < .52f) { onde = 1; giro = 0; } else { onde = 1 - suave((q - .52f) / .36f); giro = q < .88f ? -1 : 0; }
-                float anda = q < .3f || q > .55f && q < .86f ? 1 : 0, s = sen(tm, .92f), w = suave(q < .32f ? Math.min(q, .32f - q) * 14 : q < .52f ? 0 : Math.min(q - .52f, .88f - q) * 14); p.dx += 105 * L * onde; soma(p, RAIZ, 0, 58 * giro * L * w, 0); p.dy -= 9 * w * Math.abs(s) * anda;
-                p.rx[CE] = 21 * s * w; p.rx[CD] = -21 * s * w; p.rx[PE] = -(5 + 20 * Math.max(0, -s)) * w; p.rx[PD] = -(5 + 20 * Math.max(0, s)) * w; soma(p, BE, -18 * s * w, 0, 0); soma(p, BD, 18 * s * w, 0, 0); if (giro == 0 && onde == 1) { soma(p, CABECA, 0, -16 * L, 0); p.rosto = L > 0 ? OLHA_E : OLHA_D; } break; }
+                float w = suave(q < .32f ? Math.min(q, .32f - q) * 14 : q < .52f ? 0 : Math.min(q - .52f, .88f - q) * 14), dx = p.dx; if (w > .01f) passada(p, tm * 2 * (float) Math.PI / .95f, w, false); p.dx = dx + 105 * L * onde; soma(p, RAIZ, 0, 62 * giro * L * w, 0); if (giro == 0 && onde == 1) { soma(p, CABECA, 0, -16 * L, 0); p.rosto = L > 0 ? OLHA_E : OLHA_D; } break; }
             case M_CANTA: { float s = sen(tm, 1.04f); soma(p, CABECA, 2 * s, 7 * s * k, 11 * s * k + 6 * k); soma(p, TRONCO, 0, 0, -4 * s * k); soma(p, RAIZ, 0, 0, 1.6f * s * k); soma(p, BE, 6 * s * k, 0, -6 * k); soma(p, BD, -6 * s * k, 0, 6 * k); p.rosto = tm % 1.56f < .9f ? SORRI : FELIZ; break; }
             default:
         }

@@ -5,20 +5,22 @@ import java.util.StringTokenizer;
 
 /** Malha da Sexta: esqueleto e desenho 3D por software, sem Android (dá pra testar no PC). */
 final class Modelo {
-    static final int OSSOS = 18, RAIZ = 0, TRONCO = 1, CABECA = 2, BE = 3, AE = 4, BD = 5, AD = 6, CE = 7, PE = 8, CD = 9, PD = 10, SAIA = 11, PANO = 12, RABO = 13, COPO = 14, CAMA = 15, LANCHE = 16, CELULAR = 17;
+    static final int OSSOS = 18, RAIZ = 0, TRONCO = 1, CABECA = 2, BE = 3, AE = 4, BD = 5, AD = 6, CE = 7, PE = 8, CD = 9, PD = 10, SAIA = 11, PANO = 12, RABO = 13, CAMA = 15, CELULAR = 17;
+    /** Adereços: osso 20+k é o item k da geladeira na mão direita; 28 cesta; 29 e 30, pratinho do pudim e tigela do ramen na esquerda. */
+    static final int ITEM = 20, CESTA = 28, PRATO = 29, TIGELA = 30, COR_LIQUIDO = -1 - 0x010203;
     static final int[] PAI = {-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 0, 11, 2, 6, -1, 6, 6};
-    static final float[][] PIV = {{0, 740, 0}, {0, 520, 40}, {0, 262, 15}, {98, 328, -10}, {126, 512, -30}, {-98, 328, -10}, {-126, 512, -30}, {62, 740, 15}, {86, 972, 8}, {-62, 740, 15}, {-86, 972, 8}, {0, 570, 20}, {0, 590, 20}, {94, 222, -62}, {-180, 800, -50}, {0, 1430, 0}, {-180, 800, -50}, {-180, 800, -50}};
+    static final float[][] PIV = {{0, 740, 0}, {0, 520, 40}, {0, 262, 15}, {98, 328, -10}, {126, 512, -30}, {-98, 328, -10}, {-126, 512, -30}, {62, 640, 15}, {86, 972, 8}, {-62, 640, 15}, {-86, 972, 8}, {0, 570, 20}, {0, 590, 20}, {94, 222, -62}, {-180, 800, -50}, {0, 1430, 0}, {-180, 800, -50}, {-180, 800, -50}};
     static final int ROSTO = 4;
 
     /** Pose: rotações em graus por osso, deslocamento da raiz e adereços. */
     static final class Pose {
         final float[] rx = new float[OSSOS], ry = new float[OSSOS], rz = new float[OSSOS];
-        float dx, dy, dz; int rosto; boolean copo, cama, lanche, celular;
-        void zera() { Arrays.fill(rx, 0); Arrays.fill(ry, 0); Arrays.fill(rz, 0); dx = dy = dz = 0; rosto = 0; copo = cama = lanche = celular = false; }
+        float dx, dy, dz; int rosto; boolean cama, celular, cesta; int item = -1; /** Quanto sobrou do item (1 = inteiro). */ float tam = 1; int liquido = 0x9BE07A;
+        void zera() { Arrays.fill(rx, 0); Arrays.fill(ry, 0); Arrays.fill(rz, 0); dx = dy = dz = 0; rosto = 0; cama = celular = cesta = false; item = -1; tam = 1; }
         void r(int o, float x, float y, float z) { rx[o] = x; ry[o] = y; rz[o] = z; }
         void mistura(Pose a, Pose b, float t) {
             for (int i = 0; i < OSSOS; i++) { rx[i] = a.rx[i] + (b.rx[i] - a.rx[i]) * t; ry[i] = a.ry[i] + (b.ry[i] - a.ry[i]) * t; rz[i] = a.rz[i] + (b.rz[i] - a.rz[i]) * t; }
-            dx = a.dx + (b.dx - a.dx) * t; dy = a.dy + (b.dy - a.dy) * t; dz = a.dz + (b.dz - a.dz) * t; rosto = b.rosto; copo = t > 0.5f ? b.copo : a.copo; cama = t > 0.5f ? b.cama : a.cama; lanche = t > 0.5f ? b.lanche : a.lanche; celular = t > 0.5f ? b.celular : a.celular;
+            dx = a.dx + (b.dx - a.dx) * t; dy = a.dy + (b.dy - a.dy) * t; dz = a.dz + (b.dz - a.dz) * t; rosto = b.rosto; cama = t > 0.5f ? b.cama : a.cama; Pose q = t > 0.5f ? b : a; item = q.item; tam = q.tam; cesta = q.cesta; celular = t > 0.5f ? b.celular : a.celular;
         }
     }
 
@@ -61,13 +63,18 @@ final class Modelo {
         }
         if (zb.length < w * h) zb = new float[w * h];
         Arrays.fill(zb, 0, w * h, -1e9f);
+        float seE = (float) Math.sin(Math.toRadians(p.rx[CE])), seD = (float) Math.sin(Math.toRadians(p.rx[CD])); boolean coxa = Math.abs(seE) + Math.abs(seD) > .02f;
         double A = Math.toRadians(yaw), B = Math.toRadians(pitch); float ca = (float) Math.cos(A), sa = (float) Math.sin(A), cp = (float) Math.cos(B), sp = (float) Math.sin(B);
         for (int t = 0; t < n; t++) {
-            int o = osso[t]; if (o == COPO && !p.copo || o == CAMA && !p.cama || o == LANCHE && !p.lanche || o == CELULAR && !p.celular) continue;
+            int o = osso[t]; if (o == CAMA && !p.cama || o == CELULAR && !p.celular) continue;
+            boolean come = false; if (o >= ITEM) { if (o == CESTA) { if (!p.cesta) continue; o = TRONCO; } else if (o >= PRATO) { if (p.item != (o == PRATO ? 4 : 3)) continue; o = AE; } else { if (p.item != o - ITEM) continue; o = AD; come = p.tam < 1; } }
+            boolean mole = (o == SAIA || o == PANO) && coxa;
             float[] b = m[o]; int q = t * 15;
             float x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
             for (int k = 0; k < 3; k++) {
                 float x = v[q + k * 5], y = v[q + k * 5 + 1], z = v[q + k * 5 + 2];
+                if (come) { x = -180 + (x + 180) * p.tam; y = 818 + (y - 818) * p.tam; z = -52 + (z + 52) * p.tam; }
+                if (mole && y > 590) { float lado = Math.max(0, Math.min(1, .5f + x / 110)), a = seD * (1 - lado) + seE * lado, kk = Math.min(1.25f, (y - 590) / 170), emp = z > 12 ? Math.max(0, a) : Math.min(0, a); z += emp * kk * 112; y -= Math.abs(emp) * kk * 46; }
                 float X = b[0] * x + b[1] * y + b[2] * z + b[3], Y = b[4] * x + b[5] * y + b[6] * z + b[7] - 1430, Z = b[8] * x + b[9] * y + b[10] * z + b[11];
                 float xa = ca * X + sa * Z, za = -sa * X + ca * Z, ya = cp * Y + sp * za; za = -sp * Y + cp * za;
                 float f = 3000f / (3000f - za) * esc, sx = cx + xa * f, sy = py + ya * f;
@@ -79,7 +86,7 @@ final class Modelo {
             float ax = x1 - x0, ay = y1 - y0, az = (z1 - z0) * esc, bx = x2 - x0, by = y2 - y0, bz = (z2 - z0) * esc, nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
             if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
             int luz = (int) (256 * (0.80f + 0.24f * Math.max(0, (-nx * .45f - ny * .45f + nz * .78f) / nl)) * brilho[t]);
-            int pg = pag[t], cor = pg < 0 ? 0xFF000000 | (-1 - pg) : 0; int[] tx = pg < 0 ? null : pg == ROSTO ? rostos[p.rosto] : tex[pg]; int tw = pg < 0 ? 0 : pg == ROSTO ? rostoW : texW[pg], tm = tx == null ? 0 : tx.length;
+            int pg = pag[t], cor = pg == COR_LIQUIDO ? 0xFF000000 | p.liquido : pg < 0 ? 0xFF000000 | (-1 - pg) : 0; int[] tx = pg < 0 ? null : pg == ROSTO ? rostos[p.rosto] : tex[pg]; int tw = pg < 0 ? 0 : pg == ROSTO ? rostoW : texW[pg], tm = tx == null ? 0 : tx.length;
             float i0 = 1 / den, u0 = v[q + 3], v0 = v[q + 4], u1 = v[q + 8], v1 = v[q + 9], u2 = v[q + 13], v2 = v[q + 14];
             float d0 = (y1 - y2) * i0, d1 = (y2 - y0) * i0;
             for (int y = iy0; y <= iy1; y++) {

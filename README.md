@@ -35,6 +35,10 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
 - **Surpresas**: toque duplo no relógio = Sandevistan; segure o terminal = minijogo Breach Protocol;
   CFG → Nome do netrunner.
 
+### Novidades da v1.7.1
+- Cada comida tem modelo próprio na mão dela; o drink tem a cor do favorito.
+- Corrida refeita, cambalhota no segundo pulo e colisão nova na Fuga na laje. Pega-lanche com setinhas e cesta.
+
 ### Novidades da v1.7
 - **Mais de 500 falas**, por horário, dia da semana, datas, fome, sono, carência, atenção, bateria, roupa, comida e música. Palavrão só na janelinha.
 - **Animação mais lisa**: até 30 quadros por segundo, cabelo e casaco com balanço próprio, piscada em três tempos, boca mexendo ao falar.
