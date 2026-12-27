@@ -25,7 +25,14 @@ final class Fx {
     static final int[] DEFAULTS = {0xFFD0ED57, 0xFF5EF6FF, 0xFFFF003C, 0xFF0A0B0F};
 
     /** Temas prontos: {primária, secundária, alerta, fundo}. */
-    static final String[] PRESET_NAMES = {"SAMURAI", "ARASAKA", "NETWATCH", "MILITECH", "KIROSHI", "PHOSPHOR"};
+    static final String[] PRESET_NAMES = {
+            "SAMURAI", "ARASAKA", "NETWATCH", "MILITECH", "KIROSHI", "PHOSPHOR", "NIGHT CITY",
+            "RECYCLE BIN", "LCD 2013", "OMEGA TERMINAL", "DEAR OS", "DEX.EXE", "PIXEL GLASS"};
+    static final String[] PRESET_DESC = {
+            "neon amarelo-limão e ciano", "vermelho corporativo", "azul de vigilância", "laranja militar",
+            "rosa choque", "verde de fósforo", "amarelo e ciano clássicos",
+            "papel creme e tinta azul-marinho", "tela de LCD cinza-esverdeada", "terminal verde dos anos 80",
+            "Windows 98 em tons pastel", "pokédex verde e amarela", "vidro de pixel ciano e magenta"};
     static final int[][] PRESETS = {
             {0xFFD0ED57, 0xFF5EF6FF, 0xFFFF003C, 0xFF0A0B0F},
             {0xFFFF2A3D, 0xFFF2F2F2, 0xFFFFD600, 0xFF0B0607},
@@ -33,6 +40,13 @@ final class Fx {
             {0xFFFF8A00, 0xFFFFD27F, 0xFFFF2D2D, 0xFF0D0A06},
             {0xFFFF2BD6, 0xFF5EF6FF, 0xFFFFE600, 0xFF0C0612},
             {0xFF33FF66, 0xFF9DFFB4, 0xFFFF5533, 0xFF030A05},
+            {0xFFFCEE0A, 0xFF02D7F2, 0xFFFF003C, 0xFF0A0A0A},
+            {0xFF1E2160, 0xFF3D4FA8, 0xFFB3262E, 0xFFE6DCC8},
+            {0xFF23271D, 0xFF4E5642, 0xFF7A2E2E, 0xFFA3AB93},
+            {0xFF7CF0C0, 0xFF2FA37A, 0xFFF0E27C, 0xFF04110D},
+            {0xFF1B2D7A, 0xFFE07C9E, 0xFFD23B5E, 0xFF9DB8E0},
+            {0xFF43D39E, 0xFFF4D35E, 0xFFFF6B5B, 0xFF0D2B3A},
+            {0xFF57D8FF, 0xFFFF4FB8, 0xFFFFD447, 0xFF11123A},
     };
 
     // ── Cores derivadas (recalculadas em apply())
@@ -65,7 +79,8 @@ final class Fx {
         PRI_FAINT = alpha(PRI, 0x22);
         PRI_TINT = alpha(PRI, 0x14);
         SEC_DIM = alpha(SEC, 0x99);
-        PANEL = mix(BG, 0xFFFFFFFF, 0.05f);
+        // fundo claro: os painéis escurecem um pouco em vez de clarear
+        PANEL = luma(BG) > 0.5f ? mix(BG, 0xFF000000, 0.07f) : mix(BG, 0xFFFFFFFF, 0.05f);
         TEXT_DIM = mix(BG, PRI, 0.55f);
         ON_PRI = luma(PRI) > 0.55f ? 0xFF0A0A0A : 0xFFFFFFFF;
 

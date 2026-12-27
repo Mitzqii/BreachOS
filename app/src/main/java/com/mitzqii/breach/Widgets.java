@@ -191,7 +191,7 @@ final class Widgets {
             float w = getWidth(), t = Anim.t();
             int roll = (int) (t * 2);
             tiny.setColor(Fx.PRI);
-            c.drawText("BREACH//OS V1.3", 0, 9 * d, tiny);
+            c.drawText("BREACH//OS V1.4", 0, 9 * d, tiny);
             tinyR.setColor(Fx.TEXT_DIM);
             c.drawText(String.format(Locale.US, "%04d·%04d", hash(roll) % 10000, hash(roll + 1) % 10000), w, 9 * d, tinyR);
 
@@ -292,7 +292,7 @@ final class Widgets {
             int roll = (int) (t * 2);
             String nums = String.format(Locale.US, "%03d : %04d %04d %04d",
                     hash(roll) % 1000, hash(roll + 1) % 10000, hash(roll + 2) % 10000, hash(roll + 3) % 10000);
-            c.drawText("BREACH//OS V1.3  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
+            c.drawText("BREACH//OS V1.4  " + nums + " // ADMIN ACCESS GRANTED", w - 8 * d, 13 * d, tinyR);
 
             // caixa do modelo
             float bx0 = lx + ls + 8 * d, bx1 = w * 0.56f, by0 = 19 * d, by1 = 39 * d;
@@ -692,7 +692,8 @@ final class Widgets {
     // ─────────────────────────────────────────── botão das gavetas
 
     static final class DeckButton extends Base {
-        final String code, label, sub;
+        String code, label, sub;
+        int drawerId = -1;
         private int count = -1;
         private boolean hot;
         final boolean solidStyle;
@@ -723,6 +724,14 @@ final class Widgets {
         }
 
         void setCount(int n) { count = n; invalidate(); }
+
+        void setTexts(String code, String label, String sub) {
+            this.code = code;
+            this.label = label;
+            this.sub = sub;
+            setContentDescription(label);
+            invalidate();
+        }
         void setHot(boolean h) { hot = h; invalidate(); }
 
         @Override protected void drawableStateChanged() {
@@ -863,6 +872,59 @@ final class Widgets {
             num.setColor(col);
             c.drawText(value < 0 ? "---" : String.format(Locale.US, "%03d", value), w - 2 * d, h / 2f + 1 * d, num);
             c.drawText(charging ? "+REGEN" : "/100", w - 2 * d, h - 1 * d, tiny);
+        }
+    }
+
+    // ─────────────────────────────────────────── Sandevistan (camada por cima de tudo)
+
+    static final class SandevistanView extends Base {
+        static final long DURATION = 3500;
+        private final Paint fillP, txt, small;
+
+        SandevistanView(Context c) {
+            super(c);
+            setClickable(false);
+            setFocusable(false);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            fillP = fill(Fx.SEC);
+            txt = paint(Fx.MONO_B, 13 * sp, Fx.SEC);
+            txt.setTextAlign(Paint.Align.CENTER);
+            txt.setLetterSpacing(0.3f);
+            small = paint(Fx.MONO_B, 9 * sp, Fx.PRI);
+            small.setTextAlign(Paint.Align.CENTER);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float k = Anim.warpLeft(DURATION);
+            if (k <= 0f) return;
+            float w = getWidth(), h = getHeight();
+            float in = Math.min(1f, (1f - k) * 8f);      // entra rápido
+            float a = in * Math.min(1f, k * 3f);          // sai suave no fim
+            // tinta geral + bordas fortes
+            fillP.setColor(Fx.alpha(Fx.SEC, (int) (28 * a)));
+            c.drawRect(0, 0, w, h, fillP);
+            float edge = 26 * d;
+            for (int i = 0; i < 6; i++) {
+                fillP.setColor(Fx.alpha(i % 2 == 0 ? Fx.SEC : Fx.PRI, (int) ((70 - i * 10) * a)));
+                float e = edge * (1f - i / 6f);
+                c.drawRect(0, 0, e, h, fillP);
+                c.drawRect(w - e, 0, w, h, fillP);
+            }
+            // rastros horizontais (as "imagens-fantasma")
+            long now = SystemClock.uptimeMillis();
+            for (int i = 0; i < 14; i++) {
+                int hv = hash(i * 977 + (int) (now / 220));
+                float y = (hv % 1000) / 1000f * h;
+                float len = (40 + hv % 160) * d;
+                float x = ((hv >> 10) % 1000) / 1000f * w;
+                fillP.setColor(Fx.alpha(i % 3 == 0 ? Fx.PRI : Fx.SEC, (int) (90 * a)));
+                c.drawRect(x, y, x + len, y + 1.5f * d, fillP);
+            }
+            txt.setAlpha((int) (255 * a));
+            small.setAlpha((int) (255 * a));
+            c.drawText("SANDEVISTAN // ACTIVE", w / 2f, 60 * d, txt);
+            c.drawText(String.format(Locale.US, "TIME DILATION x%.2f  //  %.1fs", 0.12f, k * DURATION / 1000f),
+                    w / 2f, 76 * d, small);
         }
     }
 }

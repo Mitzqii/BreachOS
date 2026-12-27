@@ -7,7 +7,7 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
   (ou manualmente em Actions → Build APK → Run workflow). O APK sai em *Artifacts* → `BreachOS-apk`.
 - **Android Studio:** File → Open → pasta `BreachOS` → Build → Build APK(s).
 
-## Usar (v1.3)
+## Usar (v1.4)
 1. Instale o APK e aperte Home → escolha **BREACH//OS** → "Sempre".
 2. **Gavetas** (coluna da direita): QUICKHACKS, COMMS, MEDIA, NETRUN, ARCADE e NAV. Os apps são separados
    automaticamente; segure um app → "Mover para gaveta…" pra corrigir. **ACCESS ALL** (ou deslizar ↑) abre a lista completa.
@@ -24,6 +24,16 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
    emblema 02 gira no centro do monitor (lento/médio/rápido). As imagens vêm do celular; PNG com fundo
    transparente fica melhor. Sem emblema 02, o centro volta a mostrar a bateria.
 10. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
+
+### Novidades da v1.4
+- **Gavetas suas**: segure uma gaveta → renomear (nome, código, subtítulo), mover pra cima/baixo, apagar.
+  Role a coluna pra baixo pra achar **+ NOVA GAVETA**. Apagar uma gaveta não desinstala nada.
+- **SYS.THEME** (CFG → Temas, ou segure ACCESS ALL): 13 temas prontos (incluindo RECYCLE BIN, LCD 2013,
+  OMEGA TERMINAL, DEAR OS, DEX.EXE e PIXEL GLASS) + salvar o tema atual com nome.
+- **Fotos**: ENQUADRAR (arrastar, pinça/slider de zoom, girar 90°, espelhar); efeitos novos VHS, HOLOGRAMA,
+  TÉRMICA, MATRIX e SCANNER; movimento KEN BURNS ou RESPIRAR.
+- **Surpresas**: toque duplo no relógio = Sandevistan; segure o terminal = minijogo Breach Protocol;
+  CFG → Nome do netrunner.
 
 ## Observação
 A partir da v1.2.1 o APK é assinado com uma chave fixa (`app/hexcore.keystore`, a mesma do HexCore).

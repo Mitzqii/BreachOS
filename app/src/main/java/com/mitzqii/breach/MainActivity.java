@@ -97,12 +97,10 @@ public class MainActivity extends Activity {
     };
 
     // ── Gavetas
-    static final int G_QUICK = 0, G_COMMS = 1, G_MEDIA = 2, G_NETRUN = 3, G_ARCADE = 4, G_NAV = 5;
-    private static final String[] G_CODE = {"QH", "CM", "MD", "NR", "AR", "NV"};
-    private static final String[] G_NAME = {"QUICKHACKS", "COMMS", "MEDIA", "NETRUN", "ARCADE", "NAV"};
-    private static final String[] G_SUB = {
-            "QUICK DAEMONS // FIXADOS", "ENCRYPTED COMMS CHANNEL", "SURVEILLANCE // MEDIA FEED",
-            "NETRUNNER TOOLKIT", "BRAINDANCE ARCADE", "GLOBAL POSITIONING"};
+    static final int G_QUICK = Drawers.QUICK, G_COMMS = Drawers.COMMS, G_MEDIA = Drawers.MEDIA,
+            G_NETRUN = Drawers.NETRUN, G_ARCADE = Drawers.ARCADE, G_NAV = Drawers.NAV;
+    private static final int VISIBLE_DRAWERS = 6;
+    private Drawers drawers;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -120,7 +118,11 @@ public class MainActivity extends Activity {
     private Widgets.HpBar hp;
     private PhotoEditor photoEditor;
     private LinearLayout split, column;
-    private final Widgets.DeckButton[] deck = new Widgets.DeckButton[6];
+    private final List<Widgets.DeckButton> deck = new ArrayList<>();
+    private LinearLayout deckList;
+    private android.widget.ScrollView deckScroll;
+    private int deckBtnH;
+    private boolean gestureBlocked;
 
     // gaveta (painel que abre ao lado dos botões)
     private FrameLayout gScrim;
@@ -142,6 +144,9 @@ public class MainActivity extends Activity {
     private TextView breachText;
     private ScanlineView scanlines;
     private GestureDetector gestures;
+    private Widgets.SandevistanView sandev;
+    private long lastClockTap;
+    private final Runnable clockSingle = this::openAlarms;
     private AudioEditor audioEditor;
 
     private boolean drawerOpen, breaching, launchedSomething, batteryRegistered, resumed;
@@ -156,6 +161,7 @@ public class MainActivity extends Activity {
         iconPx = dp(26);
         Fx.apply(Fx.read(prefs));
         sfx = new Sfx(this, prefs);
+        drawers = new Drawers(prefs);
 
         Window w = getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Fx.BG));
@@ -190,6 +196,8 @@ public class MainActivity extends Activity {
         root.addView(drawer, new FrameLayout.LayoutParams(MATCH, MATCH));
         breachOverlay = buildOverlay();
         root.addView(breachOverlay, new FrameLayout.LayoutParams(MATCH, MATCH));
+        sandev = new Widgets.SandevistanView(this);
+        root.addView(sandev, new FrameLayout.LayoutParams(MATCH, MATCH));
         scanlines = new ScanlineView(this);
         root.addView(scanlines, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(root);
@@ -280,7 +288,13 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (gestures != null) gestures.onTouchEvent(ev);
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // deslizar dentro da coluna de gavetas rola a coluna, não abre a lista
+            Rect r = new Rect();
+            gestureBlocked = deckScroll != null && deckScroll.getGlobalVisibleRect(r)
+                    && r.contains((int) ev.getRawX(), (int) ev.getRawY());
+        }
+        if (gestures != null && !gestureBlocked) gestures.onTouchEvent(ev);
         return super.dispatchTouchEvent(ev);
     }
 
@@ -334,8 +348,16 @@ public class MainActivity extends Activity {
 
         hud = new HudView(this);
         hud.setOnClickListener(x -> {
-            sfx.play(Sfx.TAP);
-            openAlarms();
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastClockTap < 320) {           // toque duplo = Sandevistan
+                ui.removeCallbacks(clockSingle);
+                lastClockTap = 0;
+                sandevistan();
+            } else {
+                lastClockTap = now;
+                sfx.play(Sfx.TAP);
+                ui.postDelayed(clockSingle, 320);    // toque simples = alarmes
+            }
         });
         hud.setOnLongClickListener(x -> {
             showMenu();
@@ -362,29 +384,46 @@ public class MainActivity extends Activity {
 
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < deck.length; i++) {
-            final int g = i;
-            Widgets.DeckButton btn = new Widgets.DeckButton(this, G_CODE[i], G_NAME[i], G_SUB[i], i == 0);
-            btn.setOnClickListener(x -> {
-                x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (openGroup == g) closeGaveta(true);
-                else openGaveta(g);
-            });
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
-            bl.bottomMargin = dp(5);
-            column.addView(btn, bl);
-            deck[i] = btn;
-        }
+        deckScroll = new android.widget.ScrollView(this);
+        deckScroll.setVerticalScrollBarEnabled(false);
+        deckScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        deckScroll.setVerticalFadingEdgeEnabled(true);
+        deckScroll.setFadingEdgeLength(dp(18));
+        deckList = new LinearLayout(this);
+        deckList.setOrientation(LinearLayout.VERTICAL);
+        deckScroll.addView(deckList, new FrameLayout.LayoutParams(MATCH, WRAP));
+        // 6 gavetas + ACCESS ALL cabem na coluna; as outras (e o "+") aparecem rolando.
+        // A altura sai da coluna inteira (que não muda), então não fica recalculando em loop.
+        column.addOnLayoutChangeListener((vv, l, t, r, b, ol, ot, or, ob) -> {
+            int hh = b - t;
+            int bh = (hh - VISIBLE_DRAWERS * dp(5)) / (VISIBLE_DRAWERS + 1);
+            if (bh > 0 && bh != deckBtnH) {
+                deckBtnH = bh;
+                ui.post(() -> {
+                    applyDeckHeights();
+                    View allBtn = column.getChildAt(1);
+                    if (allBtn != null) {
+                        ViewGroup.LayoutParams lp = allBtn.getLayoutParams();
+                        lp.height = deckBtnH;
+                        allBtn.setLayoutParams(lp);
+                    }
+                });
+            }
+        });
+        column.addView(deckScroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        buildDeck();
         Widgets.DeckButton all = new Widgets.DeckButton(this, "**", "ACCESS ALL", "FULL NETWORK INDEX", true);
         all.setOnClickListener(x -> {
             x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             openDrawer();
         });
         all.setOnLongClickListener(x -> {
-            showColors();
+            showThemes();
             return true;
         });
-        column.addView(all, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(MATCH, dp(54));
+        al.topMargin = dp(5);
+        column.addView(all, al);
         split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
 
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
@@ -395,6 +434,10 @@ public class MainActivity extends Activity {
         terminal.setOnClickListener(x -> {
             sfx.play(Sfx.TAP);
             openDrawer();
+        });
+        terminal.setOnLongClickListener(x -> {
+            startBreach();
+            return true;
         });
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(MATCH, WRAP);
         tl.topMargin = dp(10);
@@ -416,13 +459,173 @@ public class MainActivity extends Activity {
         m.add("daemon 'ping' uploaded");
         m.add("tip: segure o relógio > SYS.MENU");
         m.add("tip: segure um app > mover de gaveta");
-        m.add("tip: segure ACCESS ALL > SYS.COLOR");
-        m.add("wake up, samurai.");
+        m.add("tip: segure ACCESS ALL > SYS.THEME");
+        String name = runnerName();
+        m.add("welcome back, " + name + ".");
+        int wins = prefs.getInt("breach_wins", 0);
+        if (wins > 0) m.add("breaches completos: " + wins);
+        m.add("tip: toque duplo no relógio > ???");
+        m.add("tip: segure o terminal > breach protocol");
+        m.add("tip: role as gavetas > + nova gaveta");
+        m.add("wake up, " + name + ".");
         return m.toArray(new String[0]);
     }
 
     private void refreshDeck() {
-        for (int g = 0; g < deck.length; g++) deck[g].setCount(appsFor(g).size());
+        for (Widgets.DeckButton b : deck) b.setCount(appsFor(b.drawerId).size());
+    }
+
+    /** (Re)monta os botões das gavetas na ordem salva + o botão "+" no fim. */
+    private void buildDeck() {
+        deckList.removeAllViews();
+        deck.clear();
+        for (Drawers.D dr : drawers.list) {
+            final int id = dr.id;
+            Widgets.DeckButton btn = new Widgets.DeckButton(this, dr.code, dr.name, dr.sub, id == G_QUICK);
+            btn.drawerId = id;
+            btn.setOnClickListener(x -> {
+                x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (openGroup == id) closeGaveta(true);
+                else openGaveta(id);
+            });
+            btn.setOnLongClickListener(x -> {
+                showDrawerMenu(id);
+                return true;
+            });
+            btn.setHot(openGroup == id);
+            deckList.addView(btn, new LinearLayout.LayoutParams(MATCH, deckBtnH > 0 ? deckBtnH : dp(54)));
+            deck.add(btn);
+        }
+        Widgets.DeckButton plus = new Widgets.DeckButton(this, "+", "NOVA GAVETA", "ADD NODE GROUP", false);
+        plus.setOnClickListener(x -> {
+            x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            editDrawer(null);
+        });
+        plus.setAlpha(0.7f);
+        deckList.addView(plus, new LinearLayout.LayoutParams(MATCH, deckBtnH > 0 ? deckBtnH : dp(54)));
+        applyDeckHeights();
+        if (!allApps.isEmpty()) refreshDeck();
+    }
+
+    private void applyDeckHeights() {
+        if (deckList == null) return;
+        int n = deckList.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View c = deckList.getChildAt(i);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
+            lp.height = deckBtnH > 0 ? deckBtnH : dp(54);
+            lp.bottomMargin = i == n - 1 ? 0 : dp(5);
+            c.setLayoutParams(lp);
+        }
+    }
+
+    private void showDrawerMenu(final int id) {
+        final Drawers.D dr = drawers.byId(id);
+        if (dr == null) return;
+        sfx.play(Sfx.MENU);
+        int idx = drawers.indexOf(id);
+        final boolean canUp = idx > 0, canDown = idx < drawers.list.size() - 1;
+        String[] items = {
+                "Renomear",
+                canUp ? "Mover para cima ▲" : "Mover para cima ▲  (já é a primeira)",
+                canDown ? "Mover para baixo ▼" : "Mover para baixo ▼  (já é a última)",
+                id == G_QUICK ? "Apagar  (os QUICKHACKS não podem ser apagados)" : "Apagar",
+        };
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle(dr.code + " // " + dr.name)
+                .setItems(items, (dlg, which) -> {
+                    if (which == 0) editDrawer(dr);
+                    else if (which == 1 && canUp) { drawers.move(id, -1); sfx.play(Sfx.TAP); buildDeck(); }
+                    else if (which == 2 && canDown) { drawers.move(id, 1); sfx.play(Sfx.TAP); buildDeck(); }
+                    else if (which == 3 && id != G_QUICK) confirmDeleteDrawer(dr);
+                    else sfx.play(Sfx.DENY);
+                })
+                .show();
+    }
+
+    private void confirmDeleteDrawer(final Drawers.D dr) {
+        sfx.play(Sfx.DENY);
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("APAGAR " + dr.name + "?")
+                .setMessage("Os apps não são desinstalados: eles só saem desta gaveta e continuam no ACCESS ALL.")
+                .setPositiveButton("Apagar", (d2, w) -> {
+                    if (openGroup == dr.id) closeGaveta(false);
+                    SharedPreferences.Editor e = prefs.edit();
+                    for (Map.Entry<String, ?> en : prefs.getAll().entrySet()) {
+                        if (en.getKey().startsWith("grp:") && en.getValue() instanceof Integer
+                                && (Integer) en.getValue() == dr.id) e.remove(en.getKey());
+                    }
+                    e.apply();
+                    drawers.remove(dr.id);
+                    sfx.play(Sfx.CLOSE);
+                    buildDeck();
+                    refreshAfterChange();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Criar (dr == null) ou renomear uma gaveta. */
+    private void editDrawer(final Drawers.D dr) {
+        sfx.play(Sfx.MENU);
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText name = field(v, "NOME", dr == null ? "" : dr.name, "EX: ESTUDOS", 18);
+        final EditText code = field(v, "CÓDIGO (2 letras)", dr == null ? "" : dr.code, "auto", 2);
+        final EditText sub = field(v, "SUBTÍTULO", dr == null ? "" : dr.sub, "EX: KNOWLEDGE DATABASE", 32);
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle(dr == null ? "NOVA GAVETA" : "RENOMEAR // " + dr.name)
+                .setView(v)
+                .setPositiveButton(dr == null ? "Criar" : "Salvar", (d2, w) -> {
+                    String n = Drawers.clean(name.getText().toString()).toUpperCase(Locale.getDefault());
+                    if (n.isEmpty()) n = dr == null ? "GAVETA " + (drawers.list.size()) : dr.name;
+                    String c = Drawers.clean(code.getText().toString()).toUpperCase(Locale.ROOT);
+                    if (c.isEmpty()) c = Drawers.autoCode(n);
+                    String s2 = Drawers.clean(sub.getText().toString()).toUpperCase(Locale.getDefault());
+                    if (s2.isEmpty()) s2 = "CUSTOM NODE GROUP";
+                    Drawers.D target = dr;
+                    if (target == null) target = drawers.add(c, n, s2);
+                    else {
+                        target.name = n;
+                        target.code = c;
+                        target.sub = s2;
+                        drawers.save();
+                    }
+                    sfx.play(Sfx.GRANT);
+                    buildDeck();
+                    refreshAfterChange();
+                    if (dr == null) {
+                        final int newId = target.id;
+                        deckScroll.post(() -> deckScroll.fullScroll(View.FOCUS_DOWN));
+                        Toast.makeText(this, "Gaveta criada. Segure um app > 'Mover para gaveta' pra encher ela.",
+                                Toast.LENGTH_LONG).show();
+                        if (openGroup >= 0) openGaveta(newId);
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private EditText field(LinearLayout parent, String label, String value, String hint, int max) {
+        TextView l = text(10, Fx.TEXT_DIM, true);
+        l.setText(label);
+        l.setPadding(0, dp(10), 0, dp(4));
+        parent.addView(l);
+        EditText e = new EditText(this);
+        e.setTypeface(Fx.MONO_B);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        e.setTextColor(Fx.PRI);
+        e.setHintTextColor(Fx.TEXT_DIM);
+        e.setHint(hint);
+        e.setText(value);
+        e.setSingleLine(true);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        e.setBackground(new ChamferDrawable(Fx.PANEL, Fx.PRI_DIM, Math.max(1, dp(1)), dp(6)));
+        e.setPadding(dp(10), dp(10), dp(10), dp(10));
+        parent.addView(e, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return e;
     }
 
     // ───────────────────────── gavetas
@@ -500,9 +703,11 @@ public class MainActivity extends Activity {
 
     private void openGaveta(int g) {
         if (drawerOpen) return;
+        final Drawers.D dr = drawers.byId(g);
+        if (dr == null) return;
         boolean switching = openGroup >= 0;
         openGroup = g;
-        for (int i = 0; i < deck.length; i++) deck[i].setHot(i == g);
+        for (Widgets.DeckButton b : deck) b.setHot(b.drawerId == g);
         sfx.play(switching ? Sfx.TAP : Sfx.OPEN);
 
         // posiciona o painel à esquerda da coluna de botões, na altura do monitor
@@ -536,9 +741,9 @@ public class MainActivity extends Activity {
         gEmpty.setText(g == G_QUICK
                 ? "> nenhum quickhack instalado.\n> segure um app e escolha 'Fixar nos QUICKHACKS'."
                 : "> gaveta vazia.\n> segure um app em qualquer lista e use 'Mover para gaveta'.");
-        gSub.setText(G_SUB[g] + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
-        gFoot.setText("SCANNING " + G_NAME[g] + " // V." + (201 + g * 37) + "." + (391 - g * 11) + ".162");
-        Fx.scramble(gTitle, G_NAME[g], 320);
+        gSub.setText(dr.sub + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
+        gFoot.setText("SCANNING " + dr.name + " // V." + (201 + (g % 50) * 7) + "." + (391 - (g % 30) * 3) + ".162");
+        Fx.scramble(gTitle, dr.name, 320);
 
         gScrim.setVisibility(View.VISIBLE);
         gScrim.animate().cancel();
@@ -593,9 +798,21 @@ public class MainActivity extends Activity {
         return out;
     }
 
+    /** Gaveta do app: a escolhida na mão (se ainda existir), senão a automática (se existir), senão nenhuma. */
     private int groupOf(AppEntry a) {
         int o = prefs.getInt("grp:" + a.key, -1);
-        return o > 0 && o < G_NAME.length ? o : a.autoGroup;
+        if (o > 0 && drawers.has(o)) return o;
+        return drawers.has(a.autoGroup) ? a.autoGroup : -1;
+    }
+
+    private String groupCode(AppEntry a) {
+        Drawers.D d = drawers.byId(groupOf(a));
+        return d == null ? "--" : d.code;
+    }
+
+    private String groupName(int id) {
+        Drawers.D d = drawers.byId(id);
+        return d == null ? "SEM GAVETA" : d.name;
     }
 
     /** Chuta a gaveta pelo nome do pacote e, se não der, pela categoria que o app declara. */
@@ -824,7 +1041,7 @@ public class MainActivity extends Activity {
                 r.meta.setText("▶");
             } else {
                 boolean fav = favKeys().contains(a.key);
-                r.meta.setText(fav ? "◆ QH" : G_CODE[groupOf(a)]);
+                r.meta.setText(fav ? "◆ QH" : groupCode(a));
             }
             return r.root;
         }
@@ -964,21 +1181,27 @@ public class MainActivity extends Activity {
     private void showMenu() {
         sfx.play(Sfx.MENU);
         String[] items = {
-                "Efeitos e animações",
+                "Temas // SYS.THEME",
                 "Cores // SYS.COLOR",
                 "Fotos // IMG.FEED",
                 "Emblemas // SIGIL",
                 "Sons // SYS.AUDIO",
+                "Efeitos e animações",
+                "Breach Protocol // minijogo",
+                "Nome do netrunner",
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.3")
+                .setTitle("SYS.MENU // BREACH//OS v1.4")
                 .setItems(items, (dlg, which) -> {
-                    if (which == 0) showSettings();
+                    if (which == 0) showThemes();
                     else if (which == 1) showColors();
                     else if (which == 2) showPhotos();
                     else if (which == 3) showSigils();
                     else if (which == 4) showAudio();
+                    else if (which == 5) showSettings();
+                    else if (which == 6) startBreach();
+                    else if (which == 7) showNameDialog();
                     else {
                         try {
                             startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -994,7 +1217,7 @@ public class MainActivity extends Activity {
         final boolean fav = favKeys().contains(a.key);
         String[] items = {
                 fav ? "Remover dos QUICKHACKS" : "Fixar nos QUICKHACKS",
-                "Mover para gaveta…  (agora: " + G_NAME[groupOf(a)] + ")",
+                "Mover para gaveta…  (agora: " + groupName(groupOf(a)) + ")",
                 "Info do app",
                 "Desinstalar",
         };
@@ -1020,16 +1243,19 @@ public class MainActivity extends Activity {
     }
 
     private void showMoveMenu(final AppEntry a) {
-        final String[] opts = new String[G_NAME.length];
-        for (int g = 1; g < G_NAME.length; g++) opts[g - 1] = G_CODE[g] + "  " + G_NAME[g];
-        opts[G_NAME.length - 1] = "AUTOMÁTICO  (" + G_NAME[a.autoGroup] + ")";
+        final List<Drawers.D> targets = new ArrayList<>();
+        for (Drawers.D d : drawers.list) if (d.id != G_QUICK) targets.add(d);
+        final String[] opts = new String[targets.size() + 1];
+        for (int i = 0; i < targets.size(); i++) opts[i] = targets.get(i).code + "  " + targets.get(i).name;
+        opts[targets.size()] = "AUTOMÁTICO  (" + groupName(drawers.has(a.autoGroup) ? a.autoGroup : -1) + ")";
         int cur = prefs.getInt("grp:" + a.key, -1);
-        int checked = cur > 0 ? cur - 1 : G_NAME.length - 1;
+        int checked = targets.size();
+        for (int i = 0; i < targets.size(); i++) if (targets.get(i).id == cur) checked = i;
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
                 .setTitle("MOVER " + a.labelUpper)
                 .setSingleChoiceItems(opts, checked, (dlg, which) -> {
-                    if (which == G_NAME.length - 1) prefs.edit().remove("grp:" + a.key).apply();
-                    else prefs.edit().putInt("grp:" + a.key, which + 1).apply();
+                    if (which == targets.size()) prefs.edit().remove("grp:" + a.key).apply();
+                    else prefs.edit().putInt("grp:" + a.key, targets.get(which).id).apply();
                     sfx.play(Sfx.GRANT);
                     dlg.dismiss();
                     refreshAfterChange();
@@ -1044,7 +1270,8 @@ public class MainActivity extends Activity {
             List<AppEntry> apps = appsFor(openGroup);
             gAdapter.setSource(apps);
             gEmpty.setVisibility(apps.isEmpty() ? View.VISIBLE : View.GONE);
-            gSub.setText(G_SUB[openGroup] + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
+            Drawers.D dr = drawers.byId(openGroup);
+            if (dr != null) gSub.setText(dr.sub + "  //  " + String.format(Locale.US, "%02d NODES", apps.size()));
         }
     }
 
@@ -1202,12 +1429,53 @@ public class MainActivity extends Activity {
                             .putFloat("ph_op_" + slot, op).apply();
                 }
             }
+            @Override public int motion(int slot) { return prefs.getInt("ph_mo_" + slot, PhotoFrame.MOTION_NONE); }
+            @Override public void setMotion(int slot, int m) {
+                prefs.edit().putInt("ph_mo_" + slot, m).apply();
+                photos[slot].setMotion(m);
+            }
+            @Override public void crop(int slot) { showCrop(slot); }
         });
         photoEditor.show();
     }
 
+    private void showCrop(final int slot) {
+        if (!photos[slot].hasPhoto()) {
+            Toast.makeText(this, "Escolha uma foto primeiro", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new CropEditor(this, sfx, photos[slot], new CropEditor.Host() {
+            @Override public Bitmap transform(int s, boolean flip) {
+                Bitmap cur = photos[s].getPhoto();
+                if (cur == null) return null;
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                if (flip) m.postScale(-1, 1);
+                else m.postRotate(90);
+                Bitmap nb = Bitmap.createBitmap(cur, 0, 0, cur.getWidth(), cur.getHeight(), m, true);
+                photos[s].setPhoto(nb);
+                final Bitmap save = nb;
+                new Thread(() -> {
+                    try (java.io.FileOutputStream fo = new java.io.FileOutputStream(photoFile(s))) {
+                        save.compress(Bitmap.CompressFormat.JPEG, 92, fo);
+                    } catch (Exception ignored) {}
+                }, "breach-photo-save").start();
+                return nb;
+            }
+            @Override public void apply(int s, float z, float px, float py, boolean fin) {
+                photos[s].setCrop(z, px, py);
+                if (fin) prefs.edit().putFloat("ph_z_" + s, z).putFloat("ph_px_" + s, px)
+                        .putFloat("ph_py_" + s, py).apply();
+            }
+        }).show();
+    }
+
     private void loadPhotos() {
-        for (int s = 0; s < photos.length; s++) photos[s].setStyle(photoFx(s), photoColor(s), photoOpacity(s));
+        for (int s = 0; s < photos.length; s++) {
+            photos[s].setStyle(photoFx(s), photoColor(s), photoOpacity(s));
+            photos[s].setMotion(prefs.getInt("ph_mo_" + s, PhotoFrame.MOTION_NONE));
+            photos[s].setCrop(prefs.getFloat("ph_z_" + s, 1f), prefs.getFloat("ph_px_" + s, 0.5f),
+                    prefs.getFloat("ph_py_" + s, 0.5f));
+        }
         new Thread(() -> {
             for (int s = 0; s < photos.length; s++) {
                 java.io.File f = photoFile(s);
@@ -1265,6 +1533,8 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Não deu pra abrir essa imagem", Toast.LENGTH_SHORT).show();
                     return;
                 }
+                prefs.edit().remove("ph_z_" + slot).remove("ph_px_" + slot).remove("ph_py_" + slot).apply();
+                photos[slot].setCrop(1f, 0.5f, 0.5f);
                 photos[slot].setPhoto(fin);
                 photos[slot].burst();
                 sfx.play(Sfx.GRANT);
@@ -1386,6 +1656,200 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+
+    // ───────────────────────── temas (SYS.THEME)
+
+    private List<String> customThemes() {
+        String raw = prefs.getString("themes_custom", "");
+        List<String> out = new ArrayList<>();
+        if (!raw.isEmpty()) out.addAll(Arrays.asList(raw.split("\n")));
+        return out;
+    }
+
+    private void saveCustomThemes(List<String> l) {
+        prefs.edit().putString("themes_custom", TextUtils.join("\n", l)).apply();
+    }
+
+    private void applyTheme(int[] colors) {
+        sfx.play(Sfx.GRANT);
+        Fx.save(prefs, colors);
+        ui.postDelayed(this::recreate, 180);
+    }
+
+    private View themeCard(String name, String desc, final int[] c) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        row.setBackground(pressBg(new ChamferDrawable(Fx.PRI_DIM, Fx.PRI, Math.max(1, dp(1)), dp(8)),
+                new ChamferDrawable(c[3], Fx.alpha(c[0], 0x88), Math.max(1, dp(1)), dp(8))));
+        LinearLayout sw = new LinearLayout(this);
+        for (int i = 0; i < 3; i++) {
+            View v = new View(this);
+            v.setBackground(new ChamferDrawable(c[i], 0x33FFFFFF, Math.max(1, dp(1)), dp(3)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(14), dp(26));
+            lp.rightMargin = dp(3);
+            sw.addView(v, lp);
+        }
+        row.addView(sw);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(10), 0, 0, 0);
+        TextView t1 = text(13, c[0], true);
+        t1.setText(name);
+        tx.addView(t1);
+        if (desc != null) {
+            TextView t2 = text(9, c[1], false);
+            t2.setText(desc);
+            t2.setPadding(0, dp(3), 0, 0);
+            tx.addView(t2);
+        }
+        row.addView(tx, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView go = text(11, c[2], true);
+        go.setText("▶");
+        row.addView(go);
+        return row;
+    }
+
+    private void showThemes() {
+        sfx.play(Sfx.MENU);
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(18), dp(6), dp(18), dp(8));
+        final AlertDialog[] dlg = new AlertDialog[1];
+
+        TextView info = text(10, Fx.TEXT_DIM, false);
+        info.setText("> toque num tema pra aplicar. segure um tema seu pra apagar.\n> 'editar cores' abre a rodinha pra ajustar o tema atual.");
+        info.setLineSpacing(0, 1.3f);
+        info.setPadding(0, 0, 0, dp(8));
+        v.addView(info);
+
+        List<String> custom = customThemes();
+        if (!custom.isEmpty()) {
+            TextView h = text(10, Fx.PRI, true);
+            h.setText("// SEUS TEMAS");
+            h.setPadding(0, dp(6), 0, dp(6));
+            v.addView(h);
+            for (final String line : custom) {
+                String[] f = line.split("\t");
+                if (f.length < 5) continue;
+                final int[] c = new int[4];
+                try {
+                    for (int i = 0; i < 4; i++) c[i] = (int) Long.parseLong(f[i + 1], 16);
+                } catch (NumberFormatException e) { continue; }
+                View card = themeCard(f[0], "tema salvo", c);
+                card.setOnClickListener(x -> { if (dlg[0] != null) dlg[0].dismiss(); applyTheme(c); });
+                card.setOnLongClickListener(x -> {
+                    List<String> l = customThemes();
+                    l.remove(line);
+                    saveCustomThemes(l);
+                    sfx.play(Sfx.DENY);
+                    Toast.makeText(this, "Tema apagado", Toast.LENGTH_SHORT).show();
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    showThemes();
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                lp.bottomMargin = dp(6);
+                v.addView(card, lp);
+            }
+        }
+        TextView h2 = text(10, Fx.PRI, true);
+        h2.setText("// TEMAS PRONTOS");
+        h2.setPadding(0, dp(8), 0, dp(6));
+        v.addView(h2);
+        for (int i = 0; i < Fx.PRESETS.length; i++) {
+            final int[] c = Fx.PRESETS[i];
+            View card = themeCard(Fx.PRESET_NAMES[i], Fx.PRESET_DESC[i], c);
+            card.setOnClickListener(x -> { if (dlg[0] != null) dlg[0].dismiss(); applyTheme(c); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            lp.bottomMargin = dp(6);
+            v.addView(card, lp);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(v);
+        dlg[0] = new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("SYS.THEME")
+                .setView(sv)
+                .setPositiveButton("Editar cores", (d2, w) -> showColors())
+                .setNeutralButton("Salvar atual", (d2, w) -> saveThemeDialog())
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void saveThemeDialog() {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText name = field(v, "NOME DO TEMA", "", "EX: MEU NEON", 20);
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("SALVAR TEMA ATUAL")
+                .setView(v)
+                .setPositiveButton("Salvar", (d2, w) -> {
+                    String n = Drawers.clean(name.getText().toString()).toUpperCase(Locale.getDefault());
+                    if (n.isEmpty()) n = "TEMA " + (customThemes().size() + 1);
+                    int[] c = Fx.read(prefs);
+                    List<String> l = customThemes();
+                    l.add(0, n + "\t" + Fx.hex(c[0]) + "\t" + Fx.hex(c[1]) + "\t" + Fx.hex(c[2]) + "\t" + Fx.hex(c[3]));
+                    saveCustomThemes(l);
+                    sfx.play(Sfx.GRANT);
+                    Toast.makeText(this, "Tema salvo em SYS.THEME", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+
+    // ───────────────────────── surpresas
+
+    private String runnerName() {
+        String n = prefs.getString("runner", "");
+        return n.isEmpty() ? "samurai" : n.toLowerCase(Locale.getDefault());
+    }
+
+    private void showNameDialog() {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText name = field(v, "COMO O TERMINAL TE CHAMA", prefs.getString("runner", ""), "samurai", 16);
+        name.setInputType(InputType.TYPE_CLASS_TEXT);
+        new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
+                .setTitle("NOME DO NETRUNNER")
+                .setView(v)
+                .setPositiveButton("Salvar", (d2, w) -> {
+                    prefs.edit().putString("runner", Drawers.clean(name.getText().toString())).apply();
+                    terminal.setMessages(terminalMessages());
+                    sfx.play(Sfx.GRANT);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Toque duplo no relógio: o tempo desacelera por 3,5 s. */
+    private void sandevistan() {
+        if (Anim.warping()) return;
+        sfx.play(Sfx.SANDEV);
+        hud.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        hud.glitch();
+        Anim.warp(0.12f, Widgets.SandevistanView.DURATION);
+        sandev.invalidate();
+        for (PhotoFrame f : photos) f.burst();
+        ui.postDelayed(() -> {
+            hud.glitch();
+            sfx.play(Sfx.CLOSE);
+        }, Widgets.SandevistanView.DURATION);
+    }
+
+    private void startBreach() {
+        sfx.play(Sfx.BREACH);
+        new BreachGame(this, sfx, prefs, (ok, total) -> {
+            terminal.setMessages(terminalMessages());
+            if (ok == total) {
+                hud.glitch();
+                for (PhotoFrame f : photos) f.burst();
+            }
+        }).show();
     }
 
     // ───────────────────────── favoritos (quickhacks)

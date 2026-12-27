@@ -26,6 +26,9 @@ final class PhotoEditor {
         float opacity(int slot);
         /** save=false: só prévia ao vivo. */
         void setStyle(int slot, int fx, int color, float opacity, boolean save);
+        int motion(int slot);
+        void setMotion(int slot, int motion);
+        void crop(int slot);
     }
 
     static final String[] SLOT_NAMES = {"01 // TOPO (com HP)", "02 // MONITOR"};
@@ -35,6 +38,7 @@ final class PhotoEditor {
     private final Host host;
     private final float d;
     private final TextView[][] fxChips = new TextView[2][PhotoFrame.FX_NAMES.length];
+    private final TextView[][] moChips = new TextView[2][PhotoFrame.MOTION_NAMES.length];
     private final TextView[] photoStatus = new TextView[2];
     private final TextView[] colorBtn = new TextView[2];
     private final TextView[] opLabel = new TextView[2];
@@ -101,7 +105,7 @@ final class PhotoEditor {
             box.addView(photoStatus[s]);
 
             LinearLayout pr = new LinearLayout(act);
-            TextView pick = chip("FOTO…");
+            TextView pick = chip("TROCAR FOTO…");
             styleChip(pick, true);
             pick.setOnClickListener(x -> {
                 sfx.play(Sfx.TAP);
@@ -119,10 +123,27 @@ final class PhotoEditor {
             pr.addView(pick, half);
             pr.addView(rm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             box.addView(pr);
+            TextView crop = chip("✂ ENQUADRAR / ZOOM / GIRAR…");
+            styleChip(crop, false);
+            crop.setOnClickListener(x -> {
+                sfx.play(Sfx.MENU);
+                host.crop(slot);
+            });
+            LinearLayout.LayoutParams cpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cpl.topMargin = dp(6);
+            box.addView(crop, cpl);
 
             box.addView(label("EFEITO DA CAMADA"));
-            LinearLayout fr = new LinearLayout(act);
+            LinearLayout fr = null;
             for (int f = 0; f < PhotoFrame.FX_NAMES.length; f++) {
+                if (f % 3 == 0) {
+                    fr = new LinearLayout(act);
+                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rlp.bottomMargin = dp(4);
+                    box.addView(fr, rlp);
+                }
                 final int fx = f;
                 TextView c = chip(PhotoFrame.FX_NAMES[f]);
                 c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
@@ -132,11 +153,28 @@ final class PhotoEditor {
                     refresh();
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                lp.rightMargin = f == PhotoFrame.FX_NAMES.length - 1 ? 0 : dp(4);
+                lp.rightMargin = f % 3 == 2 ? 0 : dp(4);
                 fr.addView(c, lp);
                 fxChips[s][f] = c;
             }
-            box.addView(fr);
+
+            box.addView(label("MOVIMENTO DA FOTO"));
+            LinearLayout mr = new LinearLayout(act);
+            for (int m = 0; m < PhotoFrame.MOTION_NAMES.length; m++) {
+                final int mo = m;
+                TextView c = chip(PhotoFrame.MOTION_NAMES[m]);
+                c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                c.setOnClickListener(x -> {
+                    sfx.play(Sfx.TAP);
+                    host.setMotion(slot, mo);
+                    refresh();
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.rightMargin = m == PhotoFrame.MOTION_NAMES.length - 1 ? 0 : dp(4);
+                mr.addView(c, lp);
+                moChips[s][m] = c;
+            }
+            box.addView(mr);
 
             opLabel[s] = label("");
             box.addView(opLabel[s]);
@@ -209,6 +247,7 @@ final class PhotoEditor {
             photoStatus[s].setText(has ? "FOTO CARREGADA // " + PhotoFrame.FX_NAMES[host.fx(s)] : "SEM FOTO // NO SIGNAL");
             photoStatus[s].setTextColor(has ? Fx.SEC : Fx.TEXT_DIM);
             for (int f = 0; f < fxChips[s].length; f++) styleChip(fxChips[s][f], f == host.fx(s));
+            for (int m = 0; m < moChips[s].length; m++) styleChip(moChips[s][m], m == host.motion(s));
             opLabel[s].setText(String.format(Locale.US, "OPACIDADE DA CAMADA  %d%%", Math.round(host.opacity(s) * 100)));
             int c = host.color(s);
             colorBtn[s].setText("■  #" + Fx.hex(c) + "   (toque pra mudar)");

@@ -25,10 +25,11 @@ import java.util.Random;
  * que é o jeito de tocar som curto com menor atraso no Android.
  */
 final class Sfx {
-    static final int TAP = 0, KEY = 1, OPEN = 2, CLOSE = 3, BREACH = 4, GRANT = 5, DENY = 6, MENU = 7;
-    static final int COUNT = 8;
+    static final int TAP = 0, KEY = 1, OPEN = 2, CLOSE = 3, BREACH = 4, GRANT = 5, DENY = 6, MENU = 7, SANDEV = 8;
+    static final int COUNT = 9;
     static final String[] NAMES = {
-            "TOQUE", "TECLA", "ABRIR (lista/gaveta)", "FECHAR", "BREACH", "ACESSO LIBERADO", "ACESSO NEGADO", "MENU"};
+            "TOQUE", "TECLA", "ABRIR (lista/gaveta)", "FECHAR", "BREACH", "ACESSO LIBERADO", "ACESSO NEGADO", "MENU",
+            "SANDEVISTAN"};
     /** Limite pro arquivo do usuário: o player de efeitos do Android engasga com áudio longo. */
     static final long MAX_BYTES = 1_500_000;
     private static final int SR = 22050;
@@ -243,6 +244,15 @@ final class Sfx {
                 tone(o, 0f, 0.08f, 170, 150, 0.35f, SAW, 1f);
                 tone(o, 0.11f, 0.11f, 170, 130, 0.35f, SAW, 1f);
                 crush(o, 4);
+                break;
+            case SANDEV:
+                // "fuuuum": grave descendo + batida de coração
+                o = new float[(int) (SR * 1.1f)];
+                tone(o, 0f, 0.9f, 900, 70, 0.30f, SAW, 0.8f);
+                tone(o, 0f, 0.9f, 1800, 140, 0.10f, SINE, 0.9f);
+                tone(o, 0.35f, 0.12f, 60, 45, 0.45f, SINE, 1.5f);
+                tone(o, 0.55f, 0.12f, 60, 45, 0.40f, SINE, 1.5f);
+                crush(o, 6);
                 break;
             default: // MENU
                 o = new float[(int) (SR * 0.1f)];

@@ -65,8 +65,33 @@ final class Anim {
         }
     }
 
+    // relógio "elástico": normalmente anda 1:1, no Sandevistan anda bem devagar
+    private static double acc = SystemClock.uptimeMillis();
+    private static long last = SystemClock.uptimeMillis();
+    private static float scale = 1f;
+    private static long warpUntil;
+
+    /** Desacelera todas as animações por um tempo (efeito Sandevistan). */
+    static void warp(float s, long ms) {
+        t();
+        scale = s;
+        warpUntil = SystemClock.uptimeMillis() + ms;
+    }
+
+    static boolean warping() { return SystemClock.uptimeMillis() < warpUntil; }
+
+    /** 0..1 de quanto falta pro fim do efeito (1 = começando). */
+    static float warpLeft(long totalMs) {
+        long left = warpUntil - SystemClock.uptimeMillis();
+        return left <= 0 ? 0f : Math.min(1f, left / (float) totalMs);
+    }
+
     /** Tempo em segundos pras animações. */
     static float t() {
-        return (SystemClock.uptimeMillis() % 10_000_000L) / 1000f;
+        long now = SystemClock.uptimeMillis();
+        if (now >= warpUntil) scale = 1f;
+        acc += (now - last) * scale;
+        last = now;
+        return (float) ((acc % 10_000_000d) / 1000d);
     }
 }
