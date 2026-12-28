@@ -26,7 +26,7 @@ Launcher Android com estética de Breach Protocol (Cyberpunk 2077). Java puro, z
 10. Animações rodam a 30 fps só com a tela inicial visível; dá pra desligar em "Efeitos e animações".
 
 ### Novidades da v1.8
-- A Sexta saiu da tela pra poupar bateria (a versão com ela está na tag `sexta-v1.7.1`). Virou fantasma do terminal.
+- A Sexta saiu da tela pra poupar bateria (a versão com ela está guardada no commit `b3b9a3a`). Virou fantasma do terminal.
 - **Terminal ROOT**: toque no terminal e digite `ajuda`. Abre apps, faz conta, gera senha, tem contrato do dia, cred de rua e segredos.
 - **Economia**: 30 fps só enquanto você mexe; parado, a animação cai pra 12 e depois 4 fps. Desliga em "Efeitos e animações".
 - Temas novos: SEXTA-FEIRA, CHERRY COLA e MATCHA.
