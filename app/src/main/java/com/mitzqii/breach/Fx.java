@@ -27,12 +27,14 @@ final class Fx {
     /** Temas prontos: {primária, secundária, alerta, fundo}. */
     static final String[] PRESET_NAMES = {
             "SAMURAI", "ARASAKA", "NETWATCH", "MILITECH", "KIROSHI", "PHOSPHOR", "NIGHT CITY",
-            "RECYCLE BIN", "LCD 2013", "OMEGA TERMINAL", "DEAR OS", "DEX.EXE", "PIXEL GLASS"};
+            "RECYCLE BIN", "LCD 2013", "OMEGA TERMINAL", "DEAR OS", "DEX.EXE", "PIXEL GLASS",
+            "SEXTA-FEIRA", "CHERRY COLA", "MATCHA"};
     static final String[] PRESET_DESC = {
             "neon amarelo-limão e ciano", "vermelho corporativo", "azul de vigilância", "laranja militar",
             "rosa choque", "verde de fósforo", "amarelo e ciano clássicos",
             "papel creme e tinta azul-marinho", "tela de LCD cinza-esverdeada", "terminal verde dos anos 80",
-            "Windows 98 em tons pastel", "pokédex verde e amarela", "vidro de pixel ciano e magenta"};
+            "Windows 98 em tons pastel", "pokédex verde e amarela", "vidro de pixel ciano e magenta",
+            "roxo da laje à noite, em homenagem a ela", "vinho, gelo e refrigerante", "chá verde e papel de arroz"};
     static final int[][] PRESETS = {
             {0xFFD0ED57, 0xFF5EF6FF, 0xFFFF003C, 0xFF0A0B0F},
             {0xFFFF2A3D, 0xFFF2F2F2, 0xFFFFD600, 0xFF0B0607},
@@ -47,6 +49,9 @@ final class Fx {
             {0xFF1B2D7A, 0xFFE07C9E, 0xFFD23B5E, 0xFF9DB8E0},
             {0xFF43D39E, 0xFFF4D35E, 0xFFFF6B5B, 0xFF0D2B3A},
             {0xFF57D8FF, 0xFFFF4FB8, 0xFFFFD447, 0xFF11123A},
+            {0xFFC7A6FF, 0xFFFF6FB5, 0xFFFFD36B, 0xFF120B22},
+            {0xFFFF6B81, 0xFFFFE3E8, 0xFFFFC145, 0xFF1C060B},
+            {0xFF2F5D3A, 0xFF5E8C4A, 0xFFB5482E, 0xFFE4E8CF},
     };
 
     // ── Cores derivadas (recalculadas em apply())

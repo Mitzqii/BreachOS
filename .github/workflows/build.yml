@@ -18,11 +18,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Testa a Sexta
+      - name: Testa o terminal
         run: |
           S=app/src/main/java/com/mitzqii/breach
-          javac -encoding UTF-8 -d /tmp/t $S/{Modelo,Sexta,Tela,SextaVida,SextaBilhete,SextaFalas,SextaCenario,SextaCena,SextaGame}.java teste/com/mitzqii/breach/TesteSexta.java
-          java -Djava.awt.headless=true -cp /tmp/t com.mitzqii.breach.TesteSexta app/src/main/assets/sexta
+          javac -encoding UTF-8 -d /tmp/t teste/fx/com/mitzqii/breach/Fx.java $S/{Comandos,SextaFalas}.java teste/com/mitzqii/breach/TesteTerminal.java
+          java -cp /tmp/t com.mitzqii.breach.TesteTerminal
 
       - name: Build release APK
         run: |

@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
     private static final float[] SPIN_DEG = {45f, 120f, 320f};
 
     // Configurações (botão CFG ou segurar o relógio)
-    private static final String[] PREF_KEYS = {"anim", "neon", "breach", "kbd", "scan", "sfx", "sexta"};
+    private static final String[] PREF_KEYS = {"anim", "neon", "breach", "kbd", "scan", "sfx", "eco"};
     private static final boolean[] PREF_DEFAULTS = {true, true, true, false, true, true, true};
     private static final String[] PREF_LABELS = {
             "Animações da tela inicial",
@@ -94,15 +94,13 @@ public class MainActivity extends Activity {
             "Abrir teclado na lista completa",
             "Scanlines + vinheta",
             "Efeitos sonoros",
-            "Janelinha da Sexta",
+            "Economia: desacelera parado",
     };
 
     // ── Gavetas
     static final int G_QUICK = Drawers.QUICK, G_COMMS = Drawers.COMMS, G_MEDIA = Drawers.MEDIA,
             G_NETRUN = Drawers.NETRUN, G_ARCADE = Drawers.ARCADE, G_NAV = Drawers.NAV;
     private static final int VISIBLE_DRAWERS = 6;
-    /** v1.5.1: alturas (dp) da janelinha da Sexta e da foto 01 em cima das gavetas. */
-    private static final int SEXTA_H = 276, PHOTO1_H = 156;
     /** Valor salvo em "grp:app" quando o app foi tirado de todas as gavetas. */
     private static final int NO_DRAWER = -2;
     private Drawers drawers;
@@ -117,18 +115,6 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private HudView hud;
-    /** Janelinha da Sexta (null = layout antigo, com bússola e cabeçalho). */
-    private SextaView sexta;
-    private final SextaMenu.Casa sextaCasa = new SextaMenu.Casa() {
-        @Override public SextaView janela() { return sexta; }
-        @Override public void breach() { startBreach(); }
-        @Override public void bloqueio() { setSextaWallpaper(); }
-        @Override public void esconder() {
-            prefs.edit().putBoolean("sexta", false).apply();
-            ui.postDelayed(MainActivity.this::recreate, 180);
-        }
-    };
-    private SextaMenu sextaMenu;
     private Widgets.MonitorView monitor;
     private Widgets.TerminalView terminal;
     private final PhotoFrame[] photos = new PhotoFrame[2];
@@ -178,7 +164,6 @@ public class MainActivity extends Activity {
         iconPx = dp(26);
         Fx.apply(Fx.read(prefs));
         sfx = new Sfx(this, prefs);
-        sextaMenu = new SextaMenu(this, sfx, sextaCasa);
         drawers = new Drawers(prefs);
 
         Window w = getWindow();
@@ -253,7 +238,6 @@ public class MainActivity extends Activity {
         hud.setRunning(true);
         hud.glitch();
         if (!drawerOpen) Anim.start();
-        if (sexta != null) sexta.ligar(true);
         if (lastLoadAt != 0 && android.os.SystemClock.elapsedRealtime() - lastLoadAt > 45_000) loadApps();
         if (!batteryRegistered) {
             Intent sticky = registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -267,7 +251,6 @@ public class MainActivity extends Activity {
         super.onPause();
         resumed = false;
         hud.setRunning(false);
-        if (sexta != null) sexta.ligar(false);
         Anim.stop();
         if (batteryRegistered) {
             unregisterReceiver(batteryReceiver);
@@ -287,7 +270,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         launcherApps.unregisterCallback(pkgCallback);
-        if (sexta != null) sexta.fechar();
         Anim.stop();
         sfx.release();
         super.onDestroy();
@@ -310,6 +292,7 @@ public class MainActivity extends Activity {
 
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            Anim.acorda();
             // deslizar dentro da coluna de gavetas rola a coluna, não abre a lista
             Rect r = new Rect();
             gestureBlocked = deckScroll != null && deckScroll.getGlobalVisibleRect(r)
@@ -326,9 +309,67 @@ public class MainActivity extends Activity {
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(dp(20), dp(6), dp(14), dp(10));
 
-        LinearLayout sextaRight = null;
-        if (prefs.getBoolean("sexta", true)) sextaRight = buildSextaRight();
-        else addClassicTop(v);
+        // bloco de cima: [foto 01 + HP]  |  [bússola + cabeçalho]
+        LinearLayout topBlock = new LinearLayout(this);
+        LinearLayout leftCol = new LinearLayout(this);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        photos[0] = makePhoto(0, "IMG.FEED // 01");
+        leftCol.addView(photos[0], new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        hp = new Widgets.HpBar(this);
+        LinearLayout.LayoutParams hpl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hpl.topMargin = dp(5);
+        leftCol.addView(hp, hpl);
+        LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, MATCH, 0.46f);
+        lcl.rightMargin = dp(10);
+        topBlock.addView(leftCol, lcl);
+
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView kanji = text(14, Fx.PRI, true);
+        kanji.setText("武士");
+        top.addView(kanji);
+        Widgets.CompassStrip compass = new Widgets.CompassStrip(this);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(26), 1f);
+        cl.setMargins(dp(6), 0, dp(6), 0);
+        top.addView(compass, cl);
+        TextView cfg = text(11, Fx.pressText(Fx.ON_PRI), true);
+        cfg.setText("CFG");
+        cfg.setGravity(Gravity.CENTER);
+        cfg.setPadding(dp(8), dp(6), dp(8), dp(6));
+        cfg.setBackground(pressBg(new ChamferDrawable(Fx.SEC, Fx.SEC, 0, dp(6)),
+                new ChamferDrawable(Fx.PRI, Fx.PRI, 0, dp(6))));
+        cfg.setOnClickListener(x -> showMenu());
+        top.addView(cfg);
+        rightCol.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+        Widgets.DeckHeader header = new Widgets.DeckHeader(this, true);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hl.topMargin = dp(8);
+        rightCol.addView(header, hl);
+        topBlock.addView(rightCol, new LinearLayout.LayoutParams(0, WRAP, 0.54f));
+        v.addView(topBlock, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        hud = new HudView(this);
+        hud.setOnClickListener(x -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastClockTap < 320) {           // toque duplo = Sandevistan
+                ui.removeCallbacks(clockSingle);
+                lastClockTap = 0;
+                sandevistan();
+            } else {
+                lastClockTap = now;
+                sfx.play(Sfx.TAP);
+                ui.postDelayed(clockSingle, 320);    // toque simples = alarmes
+            }
+        });
+        hud.setOnLongClickListener(x -> {
+            showMenu();
+            return true;
+        });
+        LinearLayout.LayoutParams hu = new LinearLayout.LayoutParams(MATCH, WRAP);
+        hu.topMargin = dp(8);
+        v.addView(hud, hu);
 
         // monitor + coluna de gavetas
         split = new LinearLayout(this);
@@ -387,28 +428,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(MATCH, dp(54));
         al.topMargin = dp(5);
         column.addView(all, al);
-        if (sextaRight != null) {
-            // colunas independentes: a foto 01 pode crescer sem mexer na janelinha
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(MATCH, dp(SEXTA_H));
-            sl.bottomMargin = dp(6);
-            monCol.addView(sexta, 0, sl);
-            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
-            dl.topMargin = dp(6);
-            sextaRight.addView(column, dl);
-            split.addView(sextaRight, new LinearLayout.LayoutParams(dp(152), MATCH));
-        } else {
-            split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
-        }
+        split.addView(column, new LinearLayout.LayoutParams(dp(152), MATCH));
 
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(MATCH, 0, 1f);
-        spl.topMargin = sextaRight != null ? 0 : dp(6);
+        spl.topMargin = dp(6);
         v.addView(split, spl);
 
         terminal = new Widgets.TerminalView(this);
-        terminal.setOnClickListener(x -> {
-            sfx.play(Sfx.TAP);
-            openDrawer();
-        });
+        terminal.setOnClickListener(x -> openConsole());
         terminal.setOnLongClickListener(x -> {
             startBreach();
             return true;
@@ -417,133 +444,6 @@ public class MainActivity extends Activity {
         tl.topMargin = dp(10);
         v.addView(terminal, tl);
         return v;
-    }
-
-    /** v1.5: [janelinha da Sexta]  |  [foto 01 + HP + relógio + CFG] */
-    private LinearLayout buildSextaRight() {
-        sexta = new SextaView(this, new SextaView.Som() {
-            @Override public void toca() { sfx.play(Sfx.TAP); }
-            @Override public void botao(int b) { sextaMenu.botao(b); }
-        });
-        sexta.setOnLongClickListener(x -> {
-            showSexta();
-            return true;
-        });
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        photos[0] = makePhoto(0, "IMG.FEED // 01");
-        right.addView(photos[0], new LinearLayout.LayoutParams(MATCH, dp(PHOTO1_H)));
-        hp = new Widgets.HpBar(this);
-        LinearLayout.LayoutParams hpl = new LinearLayout.LayoutParams(MATCH, WRAP);
-        hpl.topMargin = dp(5);
-        right.addView(hp, hpl);
-        FrameLayout clockBox = new FrameLayout(this);
-        makeHud(true);
-        clockBox.addView(hud, new FrameLayout.LayoutParams(MATCH, WRAP));
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(WRAP, dp(30), Gravity.BOTTOM | Gravity.END);
-        clockBox.addView(makeCfg(), cl);
-        LinearLayout.LayoutParams cb = new LinearLayout.LayoutParams(MATCH, WRAP);
-        cb.topMargin = dp(8);
-        right.addView(clockBox, cb);
-        return right;
-    }
-
-    private TextView makeCfg() {
-        TextView cfg = text(11, Fx.pressText(Fx.ON_PRI), true);
-        cfg.setText("CFG");
-        cfg.setGravity(Gravity.CENTER);
-        cfg.setPadding(dp(8), dp(6), dp(8), dp(6));
-        cfg.setBackground(pressBg(new ChamferDrawable(Fx.SEC, Fx.SEC, 0, dp(6)),
-                new ChamferDrawable(Fx.PRI, Fx.PRI, 0, dp(6))));
-        cfg.setOnClickListener(x -> showMenu());
-        return cfg;
-    }
-
-    private void makeHud(boolean narrow) {
-        hud = new HudView(this, narrow);
-        hud.setOnClickListener(x -> {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - lastClockTap < 320) {           // toque duplo = Sandevistan
-                ui.removeCallbacks(clockSingle);
-                lastClockTap = 0;
-                sandevistan();
-            } else {
-                lastClockTap = now;
-                sfx.play(Sfx.TAP);
-                ui.postDelayed(clockSingle, 320);    // toque simples = alarmes
-            }
-        });
-        hud.setOnLongClickListener(x -> {
-            showMenu();
-            return true;
-        });
-    }
-
-    /** Layout de antes da Sexta: foto + bússola + cabeçalho, com o relógio embaixo. */
-    private void addClassicTop(LinearLayout v) {
-        // bloco de cima: [foto 01 + HP]  |  [bússola + cabeçalho]
-        LinearLayout topBlock = new LinearLayout(this);
-        LinearLayout leftCol = new LinearLayout(this);
-        leftCol.setOrientation(LinearLayout.VERTICAL);
-        photos[0] = makePhoto(0, "IMG.FEED // 01");
-        leftCol.addView(photos[0], new LinearLayout.LayoutParams(MATCH, 0, 1f));
-        hp = new Widgets.HpBar(this);
-        LinearLayout.LayoutParams hpl = new LinearLayout.LayoutParams(MATCH, WRAP);
-        hpl.topMargin = dp(5);
-        leftCol.addView(hp, hpl);
-        LinearLayout.LayoutParams lcl = new LinearLayout.LayoutParams(0, MATCH, 0.46f);
-        lcl.rightMargin = dp(10);
-        topBlock.addView(leftCol, lcl);
-
-        LinearLayout rightCol = new LinearLayout(this);
-        rightCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView kanji = text(14, Fx.PRI, true);
-        kanji.setText("武士");
-        top.addView(kanji);
-        Widgets.CompassStrip compass = new Widgets.CompassStrip(this);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(26), 1f);
-        cl.setMargins(dp(6), 0, dp(6), 0);
-        top.addView(compass, cl);
-        top.addView(makeCfg());
-        rightCol.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
-        Widgets.DeckHeader header = new Widgets.DeckHeader(this, true);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(MATCH, WRAP);
-        hl.topMargin = dp(8);
-        rightCol.addView(header, hl);
-        topBlock.addView(rightCol, new LinearLayout.LayoutParams(0, WRAP, 0.54f));
-        v.addView(topBlock, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        makeHud(false);
-        LinearLayout.LayoutParams hu = new LinearLayout.LayoutParams(MATCH, WRAP);
-        hu.topMargin = dp(8);
-        v.addView(hud, hu);
-    }
-
-    // ───────────────────────── Sexta
-
-    private void showSexta() {
-        if (sexta != null) {
-            sextaMenu.menu();
-            return;
-        }
-        prefs.edit().putBoolean("sexta", true).apply();
-        ui.postDelayed(this::recreate, 180);
-    }
-
-    private void setSextaWallpaper() {
-        try {
-            startActivity(new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
-                    android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                    new android.content.ComponentName(this, SextaWallpaper.class)));
-        } catch (Exception e) {
-            try {
-                startActivity(new Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER));
-            } catch (Exception f) {
-                Toast.makeText(this, "O celular não abriu a tela de papel de parede animado", Toast.LENGTH_LONG).show();
-            }
-        }
     }
 
     private String[] terminalMessages() {
@@ -558,7 +458,6 @@ public class MainActivity extends Activity {
             m.add("next alarm: " + DateFormat.format(h24 ? "EEE HH:mm" : "EEE hh:mm a", next));
         }
         m.add("daemon 'ping' uploaded");
-        if (sexta != null) m.add("tip: segure a Sexta > tela de bloqueio");
         m.add("tip: segure o relógio > SYS.MENU");
         m.add("tip: segure um app > mover de gaveta");
         m.add("tip: segure ACCESS ALL > SYS.THEME");
@@ -567,6 +466,10 @@ public class MainActivity extends Activity {
         int wins = prefs.getInt("breach_wins", 0);
         if (wins > 0) m.add("breaches completos: " + wins);
         m.add("tip: toque duplo no relógio > ???");
+        m.add("contrato: " + (prefs.getInt("ct_dia", 0) == casa.dia() ? "pago. boa." : Comandos.contrato(casa.dia())));
+        m.add("cred: " + Comandos.TITULO[Comandos.nivel(prefs.getInt("cred", 0))].toLowerCase(Locale.ROOT));
+        m.add("sexta: " + comandos.sexta(null));
+        m.add("tip: toque no terminal > modo root");
         m.add("tip: segure o terminal > breach protocol");
         m.add("tip: role as gavetas > + nova gaveta");
         m.add("wake up, " + name + ".");
@@ -843,13 +746,11 @@ public class MainActivity extends Activity {
         int[] rootLoc = new int[2], splitLoc = new int[2], colLoc = new int[2];
         root.getLocationInWindow(rootLoc);
         split.getLocationInWindow(splitLoc);
-        int splitBottom = splitLoc[1] + split.getHeight();
-        if (sexta != null) monitor.getLocationInWindow(splitLoc); // não cobre a janelinha
         column.getLocationInWindow(colLoc);
         int left = dp(18);
         int top = splitLoc[1] - rootLoc[1] - dp(4);
         int right = colLoc[0] - rootLoc[0] - dp(6);
-        int height = splitBottom - splitLoc[1] + dp(8);
+        int height = split.getHeight() + dp(8);
 
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) gScrim.getLayoutParams();
         sl.width = right;
@@ -1295,6 +1196,7 @@ public class MainActivity extends Activity {
         try {
             launcherApps.startMainActivity(a.component, a.user, bounds, null);
             launchedSomething = true;
+            credUp(Comandos.ganha(casa, 1, true));
         } catch (Exception e) {
             hideBreach();
             sfx.play(Sfx.DENY);
@@ -1320,12 +1222,12 @@ public class MainActivity extends Activity {
                 "Sons // SYS.AUDIO",
                 "Efeitos e animações",
                 "Breach Protocol // minijogo",
+                "Terminal // ROOT",
                 "Nome do netrunner",
-                "Sexta // SEXTA.LIVE",
                 "Trocar launcher padrão",
         };
         new AlertDialog.Builder(this, R.style.Theme_Breach_Dialog)
-                .setTitle("SYS.MENU // BREACH//OS v1.7")
+                .setTitle("SYS.MENU // BREACH//OS v1.8")
                 .setItems(items, (dlg, which) -> {
                     if (which == 0) showThemes();
                     else if (which == 1) showColors();
@@ -1334,8 +1236,8 @@ public class MainActivity extends Activity {
                     else if (which == 4) showAudio();
                     else if (which == 5) showSettings();
                     else if (which == 6) startBreach();
-                    else if (which == 7) showNameDialog();
-                    else if (which == 8) showSexta();
+                    else if (which == 7) openConsole();
+                    else if (which == 8) showNameDialog();
                     else {
                         try {
                             startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -1447,7 +1349,6 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < cur.length; i++) e.putBoolean(PREF_KEYS[i], cur[i]);
                     e.apply();
                     sfx.play(Sfx.GRANT);
-                    if (prefs.getBoolean("sexta", true) != (sexta != null)) ui.postDelayed(this::recreate, 180);
                     applyPrefs();
                 })
                 .setNegativeButton("Cancelar", null)
@@ -1504,6 +1405,7 @@ public class MainActivity extends Activity {
     private void applyPrefs() {
         sfx.enabled = prefs.getBoolean("sfx", true);
         Anim.enabled = prefs.getBoolean("anim", true);
+        Anim.eco = prefs.getBoolean("eco", true);
         if (resumed && !drawerOpen) {
             Anim.stop();
             Anim.start();
@@ -1965,6 +1867,69 @@ public class MainActivity extends Activity {
 
     // ───────────────────────── surpresas
 
+    private int bat = 100;
+
+    /** O que o terminal ROOT enxerga e controla do launcher. */
+    private final Comandos.Casa casa = new Comandos.Casa() {
+        private java.util.Calendar agora() { return java.util.Calendar.getInstance(); }
+        @Override public String runner() { return runnerName(); }
+        @Override public int apps() { return allApps.size(); }
+        @Override public int bateria() { return bat; }
+        @Override public float hora() { return agora().get(java.util.Calendar.HOUR_OF_DAY) + agora().get(java.util.Calendar.MINUTE) / 60f; }
+        @Override public int dia() {
+            long t = System.currentTimeMillis();
+            return (int) ((t + java.util.TimeZone.getDefault().getOffset(t)) / 86_400_000L);
+        }
+        @Override public int semana() { return agora().get(java.util.Calendar.DAY_OF_WEEK); }
+        @Override public String aparelho() { return android.os.Build.MODEL + " // Android " + android.os.Build.VERSION.RELEASE; }
+        @Override public int num(String k) { return prefs.getInt(k, 0); }
+        @Override public void num(String k, int v) { prefs.edit().putInt(k, v).apply(); }
+        @Override public String abrir(String nome) {
+            String q = Comandos.semAcento(nome);
+            AppEntry best = null;
+            for (AppEntry a : allApps) {
+                String l = Comandos.semAcento(a.label);
+                if (l.equals(q)) { best = a; break; }
+                if (best == null && l.startsWith(q)) best = a;
+            }
+            if (best == null) for (AppEntry a : allApps) if (Comandos.semAcento(a.label).contains(q)) { best = a; break; }
+            if (best == null) return null;
+            final AppEntry go = best;
+            ui.postDelayed(() -> doLaunch(go, null), 350);
+            return go.label;
+        }
+        @Override public String tema(String nome) {
+            int k = -1;
+            if (nome.isEmpty()) k = new java.util.Random().nextInt(Fx.PRESETS.length);
+            else for (int i = 0; i < Fx.PRESET_NAMES.length && k < 0; i++)
+                if (Comandos.semAcento(Fx.PRESET_NAMES[i]).contains(nome)) k = i;
+            if (k < 0) return null;
+            applyTheme(Fx.PRESETS[k]);
+            return Fx.PRESET_NAMES[k];
+        }
+        @Override public void efeito(String q) {
+            ui.postDelayed(() -> {
+                if (q.equals("matrix")) {
+                    sfx.play(Sfx.BREACH);
+                    root.addView(new ChuvaView(MainActivity.this), new FrameLayout.LayoutParams(MATCH, MATCH));
+                } else if (q.equals("breach")) startBreach();
+                else sandevistan();
+            }, 200);
+        }
+    };
+    private final Comandos comandos = new Comandos(casa, new java.util.Random());
+
+    private void openConsole() {
+        sfx.play(Sfx.OPEN);
+        new Console(this, sfx, comandos, runnerName()).abre();
+    }
+
+    private void credUp(String titulo) {
+        if (titulo == null) return;
+        sfx.play(Sfx.GRANT);
+        Toast.makeText(this, "CRED DE RUA: você agora é " + titulo, Toast.LENGTH_LONG).show();
+    }
+
     private String runnerName() {
         String n = prefs.getString("runner", "");
         return n.isEmpty() ? "samurai" : n.toLowerCase(Locale.getDefault());
@@ -2007,8 +1972,8 @@ public class MainActivity extends Activity {
         sfx.play(Sfx.BREACH);
         new BreachGame(this, sfx, prefs, (ok, total) -> {
             terminal.setMessages(terminalMessages());
-            if (sexta != null) sextaMenu.premioBreach(ok, total);
             if (ok == total) {
+                credUp(Comandos.ganha(casa, 15, false));
                 hud.glitch();
                 for (PhotoFrame f : photos) f.burst();
             }
@@ -2139,6 +2104,9 @@ public class MainActivity extends Activity {
                     || status == BatteryManager.BATTERY_STATUS_FULL;
             if (level >= 0 && scale > 0) {
                 int pct = level * 100 / scale;
+                bat = pct;
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                Anim.pouca = !chg && (pct <= 20 || pm != null && pm.isPowerSaveMode());
                 hud.setBattery(pct, chg);
                 hp.setBattery(pct, chg);
                 monitor.setBattery(pct, chg);

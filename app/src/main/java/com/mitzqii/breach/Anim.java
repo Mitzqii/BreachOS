@@ -31,9 +31,32 @@ final class Anim {
                 if (v == null) it.remove();
                 else if (v.isShown()) v.invalidate();
             }
-            H.postDelayed(this, 33);
+            H.postDelayed(this, ritmo());
         }
     };
+
+    // ── economia: 30 fps só enquanto você mexe; parado, o coração desacelera
+    static boolean eco = true;
+    /** Bateria baixa ou modo de economia do celular. */
+    static boolean pouca;
+    private static long toque;
+
+    private static long ritmo() {
+        if (warping() || !eco && !pouca) return 33;
+        long parado = SystemClock.uptimeMillis() - toque;
+        if (pouca) return parado < 1500 ? 50 : 250;
+        return parado < 5000 ? 33 : parado < 15000 ? 80 : 250;
+    }
+
+    /** Alguém encostou na tela: volta a bater rápido na hora. */
+    static void acorda() {
+        long antes = toque;
+        toque = SystemClock.uptimeMillis();
+        if (running && toque - antes > 1400) {
+            H.removeCallbacks(TICK);
+            H.post(TICK);
+        }
+    }
 
     static void register(View v) {
         Iterator<WeakReference<View>> it = VIEWS.iterator();
@@ -49,6 +72,7 @@ final class Anim {
         }
         if (running) return;
         running = true;
+        toque = SystemClock.uptimeMillis();
         H.post(TICK);
     }
 
